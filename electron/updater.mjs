@@ -43,6 +43,12 @@ export function initUpdater({ app, send }) {
 	const state = { status: app.isPackaged ? "idle" : "unsupported", manual: manual && !canSelfUpdate, current, version: null, percent: 0, error: null, checkedAt: null, notes: null, url: null };
 	const set = (patch) => {
 		Object.assign(state, patch);
+		// Sınamada durum geçişleri kayda yazılır (yüzde ilerlemesi hariç)
+		if (process.env.BACKLOT_UPDATE_LOG && patch.status) {
+			try {
+				fs.appendFileSync(process.env.BACKLOT_UPDATE_LOG, "state: " + state.status + (state.version ? " " + state.version : "") + (state.error ? " | " + state.error : "") + "\n");
+			} catch {}
+		}
 		send({ type: "update", state: { ...state } });
 	};
 	if (auto) {
@@ -58,7 +64,8 @@ export function initUpdater({ app, send }) {
 	const checkManual = async () => {
 		set({ status: "checking", error: null });
 		try {
-			const r = await fetch(LATEST, { headers: { accept: "application/vnd.github+json", "user-agent": "backlot" }, signal: AbortSignal.timeout(15000) });
+			// BACKLOT_GITHUB_TOKEN yalnız otomatik sınama için (paylaşılan adreslerde anonim istek sınırı çabuk dolar)
+			const r = await fetch(LATEST, { headers: { accept: "application/vnd.github+json", "user-agent": "backlot", ...(process.env.BACKLOT_GITHUB_TOKEN ? { authorization: "Bearer " + process.env.BACKLOT_GITHUB_TOKEN } : {}) }, signal: AbortSignal.timeout(15000) });
 			if (!r.ok) throw new Error("GitHub " + r.status);
 			const release = await r.json();
 			const version = String(release.tag_name || "").replace(/^v/, "");

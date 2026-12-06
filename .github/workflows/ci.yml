@@ -71,6 +71,8 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - name: Run the app as an old version and let it update
+        env:
+          BACKLOT_GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/apps"
           cp -R release/mac*/Backlot.app "$RUNNER_TEMP/apps/"
@@ -78,7 +80,7 @@ jobs:
           BEFORE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
           BACKLOT_FAKE_VERSION=0.0.1 BACKLOT_UPDATE_NOW=1 BACKLOT_UPDATE_LOG="$RUNNER_TEMP/update.log" "$APP/Contents/MacOS/Backlot" --user-data-dir="$RUNNER_TEMP/profile" &
           for i in $(seq 1 90); do grep -q -E "relaunched|failed" "$RUNNER_TEMP/update.log" 2>/dev/null && break; sleep 2; done
-          echo "--- update log"; cat "$RUNNER_TEMP/update.log" || true
+          echo "--- update log"; cat "$RUNNER_TEMP/update.log" || true; echo "--- bundle"; ls -ld "$APP" "$RUNNER_TEMP/apps"
           grep -q "updated" "$RUNNER_TEMP/update.log"
           AFTER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
           echo "version before: $BEFORE, after: $AFTER"
