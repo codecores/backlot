@@ -35,9 +35,14 @@ everything stays on your computer.
 - [Install](#install)
 - [Quick start](#quick-start)
 - [API key permissions](#api-key-permissions)
+- [Game settings](#game-settings)
 - [Publishing without Studio](#publishing-without-studio)
 - [Revenue and live sales](#revenue-and-live-sales)
+- [Player data](#player-data)
+- [Event calendar](#event-calendar)
+- [App settings](#app-settings)
 - [Updates](#updates)
+- [Troubleshooting](#troubleshooting)
 - [Privacy and security](#privacy-and-security)
 - [Development](#development)
 - [Contributing](#contributing)
@@ -112,10 +117,14 @@ Publishing additionally needs the tools listed under [Publishing without Studio]
    ![Add game](docs/screenshots/add-game.png)
 
 2. **Add an API key.** Create one in [Creator Hub > Open Cloud > API keys](https://create.roblox.com/dashboard/credentials),
-   paste it on the *Keys* page. Backlot asks Roblox what the key is allowed to do and unlocks the matching features.
+   paste it on the *API keys* page. Backlot asks Roblox what the key is allowed to do and unlocks the matching features.
    You can add several keys; the right one is picked per action by its permissions.
 
-3. **Optional: point to your project folder** (Settings > Games > Edit) to publish from Backlot.
+3. **Optional: link your code** to publish from Backlot. Settings > Project folders > *Find projects in a folder*, then
+   pick the folder where your game code lives. See [Game settings](#game-settings).
+
+The first-run wizard walks through the same three steps; in its key step each required permission turns green as soon
+as one of your keys has it, so you can see what is still missing.
 
 Working in a team? Export your game list once (Settings > Games > Export) and teammates import the file instead of
 adding every game by hand. API keys and project folders are never part of that file.
@@ -135,6 +144,36 @@ Give a key only what you need. Add the experience to each permission.
 | Restart servers | `universe` · write |
 
 A typical split is one read-only key for everyone on the team and one publishing key for the people who ship.
+
+The *API keys* page lists every key with its permissions and shows which features are unlocked and which permission a
+locked feature is waiting for. Keys can be added and removed there at any time.
+
+## Game settings
+
+Everything Backlot knows about a game is in Settings > Games > *Edit*. Only the first two rows are needed to get going;
+the rest switch on one feature each.
+
+| Setting | What it is for | Default |
+|---|---|---|
+| **Name, places** | Which places belong to the game. *Refresh from Roblox* picks up places you created later. | read from Roblox |
+| **Rojo project file** (per place) | The `*.project.json` that is built for that place when publishing. | `default.project.json` |
+| **Project folder** | Where the game's code is on this computer. Needed for publishing and the event calendar only. | none |
+| **Player data DataStore name** | The DataStore the *Player data* tab reads. | `PlayerData` |
+| **Player key format** | The key of one player's record; `{userId}` is replaced with the user ID. | `player_{userId}` |
+| **Live sales list** | The MemoryStore list name used by the live sales module (its `MAP_NAME`). Leave empty if you do not use it. | none |
+| **Event schedule file** | The config file that holds the event schedule, relative to the project folder. Leave empty to hide the *Events* tab. | none |
+
+**Linking project folders.** Two ways, use whichever fits:
+
+- *Find projects in a folder* (Settings > Project folders): pick one game's repository **or** a folder that holds several
+  games. Backlot looks at that folder and one level below, and links each game to the Rojo project that names one of its
+  places in `servePlaceIds` or whose folder or project name matches the game's name.
+- *Choose folder* on a single game in the list, when the names do not match.
+
+The folder is stored per computer and is not part of an exported game list.
+
+**Sharing the list.** Settings > Games > *Export* saves the games and their settings to a file; teammates *Import* it.
+Games that are already in their list are skipped.
 
 ## Publishing without Studio
 
@@ -165,7 +204,8 @@ flowchart LR
 - Your game is a [Rojo](https://rojo.space) project in a git repository.
 - [Rokit](https://github.com/rojo-rbx/rokit) is installed, with `rojo` and `lune` in the project's `rokit.toml`
   (or in a parent folder).
-- In Backlot: Settings > Games > Edit > choose the project folder, and the Rojo project file for each place.
+- In Backlot the game is linked to its project folder ([Game settings](#game-settings)) and each place has its Rojo
+  project file.
 - If the folder or its parent has a `check.ps1` / `check.sh`, it runs before publishing. Otherwise that step is skipped.
 
 > [!WARNING]
@@ -174,15 +214,87 @@ flowchart LR
 
 ## Revenue and live sales
 
-With an analytics key, the Revenue page shows net revenue per day and its split by source (game pass / developer
-product), device and country. These are Roblox's own numbers. They arrive about two days late and are never per product.
+The Revenue page combines up to three sources. You can start with the first one alone.
 
-To see every sale as it happens, add the small server module in [`extras/SalesFeed.luau`](extras/SalesFeed.luau) to
-your game. It writes one MemoryStore entry per completed purchase, which Backlot reads every 15 seconds. Setup takes
-two call sites: see **[docs/live-sales.md](docs/live-sales.md)**.
+| Source | Setup | What it gives | Delay |
+|---|---|---|---|
+| **Roblox analytics** | An API key with `universe.analytics` · read | Net revenue per day; split by source (game pass / developer product), device and country; paying players | about 2 days |
+| **Live sales feed** | A small module in your game ([docs/live-sales.md](docs/live-sales.md)) and a key with `memory-store.sorted-map` · read | Every sale as it happens: product, price, place, buyer; per-product totals; sales by hour; a notification with sound | 15 seconds |
+| **Sales export** | A CSV you download from Creator Hub | The same per-sale detail for the past | whenever you import |
 
-Sales from before the module was published can be filled in once: in Creator Hub open **Finances > Transactions**, press
-the download button at the top right of the list, and import the file on the Revenue page.
+How they are combined: each day of each game is counted from **one** source, never added together. When Roblox analytics
+has the day, its number is used (it is Roblox's final total); the most recent days come from the live feed and imported
+exports. A sale that is in both the export and the live feed is counted once.
+
+### Turning on live sales
+
+1. Add [`extras/SalesFeed.luau`](extras/SalesFeed.luau) to your game and call it from your purchase code (two call
+   sites: [docs/live-sales.md](docs/live-sales.md)).
+2. Publish the game.
+3. In Backlot: Settings > Games > *Edit* > **Live sales list** = the module's `MAP_NAME` (`BacklotSales` unless you changed it).
+4. Add an API key with `memory-store.sorted-map` · read.
+5. Fill in the history once: in Creator Hub open **Finances > Transactions**, press the download button at the top right
+   of the list, then *Import sales export* on the Revenue page.
+
+If no game has a live sales list set, the Live sales card says so and links to these steps.
+
+### How the numbers are calculated
+
+- **Your earnings** are 70% of the price, rounded the way Roblox pays them: rounded to the nearest Robux for game
+  passes, rounded up for developer products, from the list price.
+- **Dollars** are earnings × the DevEx rate in Settings (default 0.0038 $/R$). Robux is always shown next to it.
+- **Rewarded ads** are counted ("ads watched today") but carry no revenue: Roblox does not report ad earnings per view
+  or through any API key.
+- **Days are UTC**, like Roblox's own reports.
+
+Sales records contain buyer user IDs. They are stored only on your computer.
+
+## Player data
+
+The *Player data* tab finds a player by username or user ID and shows their saved record as a tree. It is read-only.
+
+It reads one entry from a standard DataStore: the store named in **Player data DataStore name** and the key built from
+**Player key format** ([Game settings](#game-settings)). It works with any save library that writes one entry per
+player, for example `player_12345` in `PlayerData`. Ordered DataStores and saves split across several keys are not
+supported. Needs `universe-datastores.objects` · read; listing the stores needs `universe-datastores.control` · list.
+
+## Event calendar
+
+Optional, and opinionated: the *Events* tab edits a schedule that lives in your game's Luau config, for timed events
+whose multipliers every server works out from the clock. It appears when **Event schedule file** is set and the file
+contains a block in this shape:
+
+```lua
+Config.ADMIN_ABUSE = {
+	countdownDays = 7,
+	schedule = {
+		-- 2027-01-15 18:00 → 19:00 UTC
+		{ id = "Winter2027", startsAt = 1800036000, endsAt = 1800039600, luck = 2, coins = 1.5 },
+	},
+}
+```
+
+`id`, `startsAt` and `endsAt` (Unix seconds, UTC) are required; every other number is a multiplier your game
+defines. Backlot shows the difference before writing, keeps your comments and line endings, and only changes the file:
+committing and publishing stay with you (the *Release* tab). If your game schedules events differently, leave the field
+empty.
+
+## App settings
+
+| Setting | What it does |
+|---|---|
+| **Language** | System, English or Türkçe. |
+| **Design style, theme** | "Street" or "Classic" look; light, dark or system theme. |
+| **DevEx rate** | Converts earnings to dollars everywhere in the app. |
+| **Live player sampling** | How often the player count is written to the local log while the app is open (the live number on screen refreshes every 15 seconds regardless). |
+| **Run code checks before publishing** | Default for the check step on the Release tab. |
+| **Notifications** | For a new sale and for a new 24-hour player peak: system notification and sound, each on or off, with a preview button. A peak needs at least 10 players and repeats at most every 5 minutes while the count keeps climbing. |
+| **Updates** | Installed version, update state, manual check. |
+| **Games** | Add, edit, import, export. |
+| **Project folders** | Link games to their code. |
+| **App data** | Opens the data folder; *Show setup again* reopens the first-run wizard. |
+
+Notifications and live numbers only work while Backlot is running; it has no background service.
 
 ## Updates
 
@@ -203,7 +315,22 @@ Settings > Updates shows the state and lets you check manually.
 - **No backend, no analytics, no accounts.** The only network traffic is to Roblox and, for updates, to GitHub.
 - **Local data** (game list, settings, sales records, place backups) lives in `%APPDATA%/Backlot` on Windows and `~/Library/Application Support/Backlot` on macOS.
 
-Found a security problem? Please open a private advisory on GitHub rather than a public issue.
+Found a security problem? Please open a private advisory on GitHub rather than a public issue ([SECURITY.md](SECURITY.md)).
+
+## Troubleshooting
+
+| What you see | Why, and what to do |
+|---|---|
+| **"No authorized API key…"** on a page | None of your keys has the permission named in the message, or the game was not added to that permission in Creator Hub. The *API keys* page shows what each key can do. |
+| **Live sales card says "not connected"** | No game has a *Live sales list* name. Set it in Settings > Games > Edit ([steps](#turning-on-live-sales)). A game added by hand starts without it, even if the module already runs in the game. |
+| **Live sales connected but empty** | The feed starts with the first sale after the module was published; servers that were already running report nothing until they restart. Test purchases in Studio never appear (Studio has its own MemoryStore). |
+| **Revenue ends two days ago** | Roblox analytics publishes daily revenue about two days late. The live feed or an import fills the gap. |
+| **"Roblox rate limit reached"** | Too many requests in a short time, usually right after opening several pages. Wait a minute and refresh. |
+| **Upload fails with "409 Server is busy"** | Roblox refuses rapid uploads to the same place. Send it again a few minutes later. |
+| **Release tab says "Project folder required"** | The game is not linked to its code on this computer ([Game settings](#game-settings)). |
+| **rojo or lune "not found"** | Run `rokit install` in the folder that has `rokit.toml`, then reopen the Release tab. |
+| **A place shows 0 servers but players are in it** | The public server list does not include reserved (private) servers. The place breakdown on the Summary and Servers tabs comes from analytics instead. |
+| **macOS says the app could not be verified** | Expected for an unsigned app: see [Install](#install). |
 
 ## Development
 
@@ -230,8 +357,12 @@ npm run dist:mac     # macOS disk images (run on a Mac)
 Useful checks:
 
 ```sh
-node scripts/i18n-check.mjs      # every text has a translation, no conflicting keys
-node scripts/lang-check.mjs en   # walk every page in a language and list leftover untranslated text
+node scripts/i18n-check.mjs         # every text has a translation, no conflicting keys
+node scripts/lang-check.mjs en      # walk every page in a language and list leftover untranslated text
+node scripts/onboarding-test.mjs    # first-run wizard with an empty game list
+node scripts/folders-test.mjs       # project folder matching
+node scripts/transfer-test.mjs      # game list export / import
+node scripts/sales-import-test.mjs  # sales export import
 ```
 
 ### Translations
@@ -240,14 +371,14 @@ Text is written in English in the code and wrapped in `t("…")`. A language is 
 English text to its translation (`src/lang/tr/*.js`, `core/lang/tr-*.mjs`). To add a language, copy those files,
 translate the values and register the language code in `src/i18n.js` and `core/i18n.mjs`.
 
+When run from source, data lives in `data/` next to `package.json`. A `studio.json` placed next to `package.json`
+(see `studio.example.json`) is imported once on first run, which is handy for a team's own builds.
+
 ### Releasing
 
 Bump `version` in `package.json`, commit, then push a tag (`git tag v0.3.0 && git push origin v0.3.0`). The *Release*
-workflow builds the Windows installer and the macOS disk images and attaches them to the GitHub release. Installed
-Windows apps pick the new version up from `latest.yml`.
-
-When run from source, data lives in `data/` next to `package.json`. A team can share its game list by placing a
-`studio.json` there (see `studio.example.json`); it is imported once on first run.
+workflow builds the Windows installer and the macOS disk images and attaches them to the GitHub release. Installed apps
+on both platforms pick the new version up from there.
 
 ## Contributing
 

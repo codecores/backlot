@@ -129,7 +129,7 @@ export default function GameEditor({ game, onClose, onSaved }) {
 				<div className="grid cols-2">
 					<Field label={t("Player data DataStore name")} help={t("For the Player data tab. Defaults to PlayerData.")}><input className="input mono" value={draft.datastore || ""} placeholder="PlayerData" onChange={(e) => set({ datastore: e.target.value })} /></Field>
 					<Field label={t("Player key format")} help={t("The DataStore key of one player's record; {userId} is replaced with the player's user ID. Default: player_{userId}.", { userId: "{userId}" })}><input className="input mono" value={draft.playerKey || ""} placeholder="player_{userId}" onChange={(e) => set({ playerKey: e.target.value })} /></Field>
-					<Field label={t("Live sales feed")} help={t("The MemoryStore list name, if the SalesFeed module is added to the game. If empty, revenue comes daily from Roblox analytics.")}><input className="input mono" value={draft.salesFeed || ""} placeholder={t("none")} onChange={(e) => set({ salesFeed: e.target.value })} /></Field>
+					<Field label={t("Live sales list")} help={t("The MemoryStore list name, if the SalesFeed module is added to the game. If empty, revenue comes daily from Roblox analytics.")}><input className="input mono" value={draft.salesFeed || ""} placeholder={t("none")} onChange={(e) => set({ salesFeed: e.target.value })} /></Field>
 					<Field label={t("Event schedule file")} help={t("The file that holds the Config.ADMIN_ABUSE schedule (relative to the project folder). If empty, the Events tab is hidden.")}><input className="input mono" value={draft.configFile || ""} placeholder={t("none")} onChange={(e) => set({ configFile: e.target.value })} /></Field>
 				</div>
 			</div>

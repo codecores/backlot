@@ -128,7 +128,7 @@ export default {
 	"Player data DataStore name": "Oyuncu kaydı DataStore adı",
 	"For the Player data tab. Defaults to PlayerData.": "Oyuncular sekmesi için. Boşsa PlayerData.",
 	"none": "yok",
-	"Live sales feed": "Canlı satış listesi",
+	"Live sales list": "Canlı satış listesi",
 	"The MemoryStore list name, if the SalesFeed module is added to the game. If empty, revenue comes daily from Roblox analytics.": "Oyuna SalesFeed modülü eklendiyse MemoryStore liste adı. Boşsa gelir Roblox analitiğinden günlük gelir.",
 	"Event schedule file": "Etkinlik takvimi dosyası",
 	"The file that holds the Config.ADMIN_ABUSE schedule (relative to the project folder). If empty, the Events tab is hidden.": "Config.ADMIN_ABUSE takvimini tutan dosya (proje klasörüne göre). Boşsa Etkinlikler sekmesi gizlenir.",
