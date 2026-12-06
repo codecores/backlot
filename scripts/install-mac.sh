@@ -16,7 +16,8 @@ case "$(uname -m)" in
 esac
 
 echo "Looking up the latest Backlot release..."
-url=$(curl -fsSL https://api.github.com/repos/codecores/backlot/releases/latest | grep -o "https://[^\"]*-mac-${arch}\.dmg" | head -n 1)
+# Newest release that already has a macOS download (a release that is still being built has none yet)
+url=$(curl -fsSL "https://api.github.com/repos/codecores/backlot/releases?per_page=10" | grep -o "https://[^\"]*-mac-${arch}\.dmg" | head -n 1)
 if [ -z "$url" ]; then
 	echo "No macOS download found in the latest release." >&2
 	exit 1

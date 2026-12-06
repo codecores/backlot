@@ -1,10 +1,17 @@
 // Otomatik güncelleme: GitHub Releases'teki son sürüme bakar (depo herkese açık, anahtar gerekmez).
 //  - Windows (kurulu uygulama): arka planda indirir, kullanıcı "Yeniden başlat" deyince ya da uygulama kapanırken kurar.
 //    Kurulum dosyası imzasızdır; bütünlük latest.yml'deki sha512 ile doğrulanır.
-//  - macOS / Linux: imzasız uygulama kendini güncelleyemez (macOS imza ister). Yalnız yeni sürüm olduğunu haber verir ve
-//    indirme sayfasını açtırır ("available").
+//  - macOS: Squirrel imza istediği için kullanılamaz. Uygulama disk görüntüsünü kendisi indirir (uygulamanın indirdiği
+//    dosyaya karantina işareti konmaz, Gatekeeper yeniden sormaz), kullanıcı "Yeniden başlat" deyince küçük bir kabuk
+//    betiği uygulama kapanınca paketi yerinde değiştirir ve yeniden açar. Paket yazılamıyorsa (disk görüntüsünden ya da
+//    taşınmış geçici konumdan çalışıyorsa) yalnız haber verir ve indirme sayfasını açtırır ("available").
+//  - Linux: yalnız haber verir.
 //  - Kaynaktan çalışırken: "unsupported".
 import updaterPkg from "electron-updater";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
 
 const { autoUpdater } = updaterPkg;
 const SIX_HOURS = 6 * 3600 * 1000;
@@ -18,7 +25,22 @@ const newer = (a, b) => {
 export function initUpdater({ app, send }) {
 	const auto = app.isPackaged && process.platform === "win32";
 	const manual = app.isPackaged && !auto;
-	const state = { status: app.isPackaged ? "idle" : "unsupported", manual, current: app.getVersion(), version: null, percent: 0, error: null, checkedAt: null, notes: null, url: null };
+	// Sınama için: BACKLOT_FAKE_VERSION kurulu sürümü eski gösterir (güncelleme akışı aynı sürümle baştan sona denenir)
+	const current = process.env.BACKLOT_FAKE_VERSION || app.getVersion();
+	// macOS'ta paket (.app) yerinde değiştirilebiliyor mu
+	const bundle = process.platform === "darwin" ? path.resolve(process.execPath, "..", "..", "..") : null;
+	const canSelfUpdate = (() => {
+		if (!manual || !bundle || !bundle.endsWith(".app") || bundle.includes("/AppTranslocation/") || bundle.startsWith("/Volumes/")) return false;
+		try {
+			fs.accessSync(path.dirname(bundle), fs.constants.W_OK);
+			fs.accessSync(bundle, fs.constants.W_OK);
+			return true;
+		} catch {
+			return false;
+		}
+	})();
+	let downloaded = null; // macOS: indirilen disk görüntüsünün yolu
+	const state = { status: app.isPackaged ? "idle" : "unsupported", manual: manual && !canSelfUpdate, current, version: null, percent: 0, error: null, checkedAt: null, notes: null, url: null };
 	const set = (patch) => {
 		Object.assign(state, patch);
 		send({ type: "update", state: { ...state } });
@@ -40,7 +62,26 @@ export function initUpdater({ app, send }) {
 			if (!r.ok) throw new Error("GitHub " + r.status);
 			const release = await r.json();
 			const version = String(release.tag_name || "").replace(/^v/, "");
-			set(newer(version, state.current) ? { status: "available", version, url: release.html_url, checkedAt: new Date().toISOString() } : { status: "none", version: null, checkedAt: new Date().toISOString() });
+			if (!newer(version, state.current)) return set({ status: "none", version: null, checkedAt: new Date().toISOString() });
+			const asset = canSelfUpdate ? (release.assets || []).find((a) => a.name.endsWith("-mac-" + (process.arch === "arm64" ? "arm64" : "x64") + ".dmg")) : null;
+			if (!asset) return set({ status: "available", version, url: release.html_url, checkedAt: new Date().toISOString() });
+			// macOS: disk görüntüsünü indir (ilerleme ile), boyutu sürümdeki kayıtla karşılaştır
+			set({ status: "downloading", version, percent: 0, url: release.html_url, checkedAt: new Date().toISOString() });
+			const file = path.join(os.tmpdir(), "backlot-update-" + version + ".dmg");
+			const res = await fetch(asset.browser_download_url, { headers: { "user-agent": "backlot" }, signal: AbortSignal.timeout(15 * 60000) });
+			if (!res.ok || !res.body) throw new Error("GitHub " + res.status);
+			const out = fs.createWriteStream(file);
+			let got = 0, shown = -1;
+			for await (const chunk of res.body) {
+				if (!out.write(chunk)) await new Promise((resolve) => out.once("drain", resolve));
+				got += chunk.length;
+				const percent = Math.floor((got / asset.size) * 100);
+				if (percent >= shown + 5) set({ percent: (shown = percent) });
+			}
+			await new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve())));
+			if (got !== asset.size) throw new Error("download incomplete (" + got + " / " + asset.size + " bytes)");
+			downloaded = file;
+			set({ status: "ready", percent: 100 });
 		} catch (e) {
 			set({ status: "error", error: String(e?.message || e).slice(0, 300), checkedAt: new Date().toISOString() });
 		}
@@ -55,17 +96,51 @@ export function initUpdater({ app, send }) {
 		}
 		return { ...state };
 	};
-	if (app.isPackaged) {
+	if (app.isPackaged && process.env.BACKLOT_UPDATE_NOW) {
+		// Otomatik sınama: hemen bak, indirme bitince kullanıcıya sormadan kur
+		const timer = setInterval(() => {
+			if (state.status === "ready") {
+				clearInterval(timer);
+				api.install();
+			}
+		}, 1000);
+		setTimeout(check, 1500);
+	} else if (app.isPackaged) {
 		setTimeout(check, 8000); // açılışı yavaşlatmasın
 		setInterval(check, SIX_HOURS);
 	}
-	return {
+	const api = {
 		state: () => ({ ...state }),
 		check,
 		install: () => {
 			if (state.status !== "ready") return false;
+			if (downloaded) {
+				// macOS: uygulama kapanınca paketi değiştirip yeniden açan betik (uygulamadan bağımsız süreç)
+				const log = process.env.BACKLOT_UPDATE_LOG || path.join(os.tmpdir(), "backlot-update.log");
+				const script = path.join(os.tmpdir(), "backlot-update.sh");
+				const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+				fs.writeFileSync(script, [
+					"#!/bin/bash",
+					"APP=" + q(bundle), "DMG=" + q(downloaded), "PID=" + process.pid,
+					"exec >> " + q(log) + " 2>&1",
+					'echo "--- $(date) update to ' + state.version + '"',
+					"for i in $(seq 1 100); do kill -0 $PID 2>/dev/null || break; sleep 0.3; done",
+					'MNT=$(mktemp -d)',
+					'hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$MNT" || { echo "mount failed"; open "$APP"; exit 1; }',
+					'NEW=$(ls -d "$MNT"/*.app | head -n 1)',
+					'rm -rf "$APP.old"',
+					'if mv "$APP" "$APP.old" && cp -R "$NEW" "$APP"; then rm -rf "$APP.old"; xattr -cr "$APP" 2>/dev/null; echo "updated"; else echo "copy failed, restoring"; rm -rf "$APP"; mv "$APP.old" "$APP"; fi',
+					'hdiutil detach "$MNT" -quiet; rmdir "$MNT" 2>/dev/null; rm -f "$DMG"',
+					process.env.BACKLOT_UPDATE_NO_RELAUNCH ? 'echo "relaunch skipped"' : 'open "$APP"; echo "relaunched"',
+					"",
+				].join("\n"), { mode: 0o755 });
+				spawn("/bin/bash", [script], { detached: true, stdio: "ignore" }).unref();
+				setImmediate(() => app.quit());
+				return true;
+			}
 			setImmediate(() => autoUpdater.quitAndInstall(true, true)); // sessiz kur, bitince yeniden aç
 			return true;
 		},
 	};
+	return api;
 }

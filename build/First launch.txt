@@ -20,7 +20,7 @@ B) System Settings
 
 After that Backlot opens like any other app.
 
-Updates: for the same reason Backlot cannot update itself on macOS. It tells you when a new version is out and
-opens the download page; repeat the step above after installing a new version.
+Updates: you only do this once. From then on Backlot downloads new versions itself and installs them when you
+restart the app (keep it in the Applications folder so it can replace itself).
 
 Source code, releases and help: https://github.com/codecores/backlot

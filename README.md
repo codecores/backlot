@@ -95,8 +95,8 @@ curl -fsSL https://raw.githubusercontent.com/codecores/backlot/main/scripts/inst
 > **B. System Settings** > Privacy & Security > scroll to the bottom > **Open Anyway**.
 >
 > The same steps are shown in the installer window. The command can be copied from `First launch.txt` inside the disk
-> image, or from this page through the *Copy the command* shortcut next to it. Repeat
-> them after installing a new version. On macOS 14 and earlier, right-click the app > *Open* also works.
+> image, or from this page through the *Copy the command* shortcut next to it. You only do this once: later versions
+> install themselves from inside the app. On macOS 14 and earlier, right-click the app > *Open* also works.
 
 Why unsigned: signing needs paid certificates issued to a legal entity (Apple Developer Program, Windows code-signing).
 You can verify what you run instead: every release is built from a tagged commit by the public workflow in this
@@ -189,8 +189,9 @@ the download button at the top right of the list, and import the file on the Rev
 Backlot checks GitHub Releases on start and every six hours.
 
 - **Windows:** the new version downloads in the background and installs when you restart.
-- **macOS:** Backlot tells you a new version is out and opens the download page. Installing it yourself is required
-  until the app is signed, because macOS only lets signed apps update themselves.
+- **macOS:** the same. Backlot downloads the new disk image itself and swaps the app in place when you restart, so the
+  security prompt does not come back. (If the app is running straight from the disk image or from a folder it cannot
+  write to, it opens the download page instead: move it to Applications.)
 
 Settings > Updates shows the state and lets you check manually.
 

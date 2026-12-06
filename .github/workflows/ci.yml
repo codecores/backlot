@@ -54,3 +54,34 @@ jobs:
           sleep 12
           pgrep -f "Backlot.app/Contents/MacOS/Backlot" > /dev/null
           pkill -f "Backlot.app/Contents/MacOS/Backlot" || true
+
+  mac-self-update:
+    # The unsigned macOS app updates itself: built from this commit, told it is an old version, it must download the
+    # latest release, replace its own bundle and start again.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder --mac --dir --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Run the app as an old version and let it update
+        run: |
+          mkdir -p "$RUNNER_TEMP/apps"
+          cp -R release/mac*/Backlot.app "$RUNNER_TEMP/apps/"
+          APP="$RUNNER_TEMP/apps/Backlot.app"
+          BEFORE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
+          BACKLOT_FAKE_VERSION=0.0.1 BACKLOT_UPDATE_NOW=1 BACKLOT_UPDATE_LOG="$RUNNER_TEMP/update.log" "$APP/Contents/MacOS/Backlot" --user-data-dir="$RUNNER_TEMP/profile" &
+          for i in $(seq 1 90); do grep -q -E "relaunched|failed" "$RUNNER_TEMP/update.log" 2>/dev/null && break; sleep 2; done
+          echo "--- update log"; cat "$RUNNER_TEMP/update.log" || true
+          grep -q "updated" "$RUNNER_TEMP/update.log"
+          AFTER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
+          echo "version before: $BEFORE, after: $AFTER"
+          sleep 8
+          pgrep -f "apps/Backlot.app/Contents/MacOS/Backlot" > /dev/null && echo "running again after the update"
+          pkill -f "apps/Backlot.app/Contents/MacOS/Backlot" || true
