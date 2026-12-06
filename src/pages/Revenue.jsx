@@ -180,6 +180,7 @@ function Tile({ label, value, foot }) {
 }
 
 function LiveCard({ live, flash, placeName }) {
+	const { games, editGame } = useApp();
 	const [, tick] = useState(0);
 	useEffect(() => {
 		const timer = setInterval(() => tick((x) => x + 1), 5000);
@@ -187,7 +188,17 @@ function LiveCard({ live, flash, placeName }) {
 	}, []);
 	const d = live.data;
 	if (!d) return null;
-	if (!d.enabled) return null;
+	// Hiçbir oyunda canlı satış listesi tanımlı değilse kart gizlenmez: nasıl bağlanacağını söyler (oyun elle eklenince
+	// bu alan boş gelir; modül oyunda kurulu olsa bile liste adı girilmeden akış okunmaz)
+	if (!d.enabled) {
+		return (
+			<Card title={<span className="row" style={{ gap: 8 }}><span className="dot" /> {t("Live sales")}</span>} hint={t("not connected")}>
+				<Notice tone="info" title={t("No game has a live sales list set")} action={games.length > 0 && <Button size="small" onClick={() => editGame(games[0])}>{games.length === 1 ? t("Edit game") : t("Edit {name}", { name: games[0].name })}</Button>}>
+					{tx("If your game already reports sales with the SalesFeed module, open the game in Settings > Games > Edit and enter the module's list name under \"Live sales list\" (the value of {name} in the module). You also need an API key with {scope}. Not set up yet? See the {guide}.", { name: <span className="mono">MAP_NAME</span>, scope: <span className="mono">memory-store.sorted-map: read</span>, guide: <a className="link" onClick={() => call("shell:open", "https://github.com/codecores/backlot/blob/main/docs/live-sales.md")}>{t("setup guide")}</a> })}
+				</Notice>
+			</Card>
+		);
+	}
 	const g = d.games[0];
 	const noKey = d.games.find((x) => x.error && x.errorCode === "NO_KEY");
 	const error = d.games.find((x) => x.error && x.errorCode !== "NO_KEY");

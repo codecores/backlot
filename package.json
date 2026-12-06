@@ -1,7 +1,7 @@
 {
   "name": "backlot",
   "productName": "Backlot",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "type": "module",
   "description": "Desktop control panel for Roblox game studios: publish places without opening Studio, live metrics, products, revenue.",

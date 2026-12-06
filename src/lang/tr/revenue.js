@@ -80,4 +80,10 @@ export default {
 	"setup guide": "kurulum rehberi",
 	"Publish the game. From that moment each sale appears here within 15 seconds.": "Oyunu yayınlayın. O andan sonra her satış 15 saniye içinde burada görünür.",
 	"Fill in the sales from before that: in Creator Hub open {path}, press the download button at the top right of the list, and bring the file in with \"Import sales export\".": "Ondan önceki satışları tamamlayın: Creator Hub'da {path} sayfasını açın, listenin sağ üstündeki indir düğmesine basın ve dosyayı \"Döküm içe al\" ile ekleyin.",
+	"Live sales": "Canlı satışlar",
+	"not connected": "bağlı değil",
+	"No game has a live sales list set": "Hiçbir oyunda canlı satış listesi tanımlı değil",
+	"Edit game": "Oyunu düzenle",
+	"Edit {name}": "{name} oyununu düzenle",
+	"If your game already reports sales with the SalesFeed module, open the game in Settings > Games > Edit and enter the module's list name under \"Live sales list\" (the value of {name} in the module). You also need an API key with {scope}. Not set up yet? See the {guide}.": "Oyununuz satışları SalesFeed modülüyle zaten bildiriyorsa, Ayarlar > Oyunlar > Düzenle'den oyunu açıp \"Canlı satış listesi\" alanına modüldeki liste adını ({name} değeri) yazın. Ayrıca {scope} izinli bir anahtar gerekir. Henüz kurmadıysanız: {guide}.",
 };
