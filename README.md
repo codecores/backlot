@@ -64,6 +64,9 @@ everything stays on your computer.
 | **Notifications** | A distinct sound for a sale and for a new 24-hour player peak, even when the window is in the background. |
 | **English and Turkish** | Follows your system language; switch any time in Settings. |
 
+![Metrics](docs/screenshots/censored-metrics.png)
+<p align="center"><sub>A real studio's metrics page. The numbers are theirs, so they stay censored. Yours will not be.</sub></p>
+
 ![Places](docs/screenshots/places.png)
 
 ## Install
@@ -225,6 +228,9 @@ The Revenue page combines up to three sources. You can start with the first one 
 How they are combined: each day of each game is counted from **one** source, never added together. When Roblox analytics
 has the day, its number is used (it is Roblox's final total); the most recent days come from the live feed and imported
 exports. A sale that is in both the export and the live feed is counted once.
+
+![Revenue](docs/screenshots/censored-revenue.png)
+<p align="center"><sub>Live sales, totals, daily earnings and the splits by source, device and country. Nice try.</sub></p>
 
 ### Turning on live sales
 
