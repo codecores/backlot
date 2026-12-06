@@ -1,0 +1,26 @@
+BACKLOT · FIRST LAUNCH ON macOS
+================================
+
+Backlot is open source and is not signed with a paid Apple developer certificate.
+Because of that, macOS blocks it the first time with:
+
+    "Apple could not verify Backlot is free of malware..."
+
+Press "Done" on that message (do NOT move the app to the Trash), then do ONE of these, once:
+
+A) Terminal (quickest)
+   Open Terminal, paste this line and press Return:
+
+       xattr -cr /Applications/Backlot.app
+
+   Then open Backlot normally.
+
+B) System Settings
+   System Settings > Privacy & Security > scroll to the bottom > "Open Anyway" next to the Backlot message.
+
+After that Backlot opens like any other app.
+
+Updates: for the same reason Backlot cannot update itself on macOS. It tells you when a new version is out and
+opens the download page; repeat the step above after installing a new version.
+
+Source code, releases and help: https://github.com/codecores/backlot

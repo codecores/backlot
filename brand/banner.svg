@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 520" width="1600" height="520">
+	<defs>
+		<pattern id="s" width="62" height="62" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="31" height="62" fill="#D9FF3D" opacity="0.045"/></pattern>
+	</defs>
+	<rect width="1600" height="520" fill="#0B0B0C"/>
+	<rect width="1600" height="520" fill="url(#s)"/>
+	<g transform="translate(150 120) scale(0.273)">
+		<rect width="1024" height="1024" rx="225" fill="#0B0B0C" stroke="#F2EFE6" stroke-width="14"/>
+		<path d="M176 325 L563 238 L563 798 L176 752 Z" fill="#D9FF3D" stroke="#D9FF3D" stroke-width="36" stroke-linejoin="round"/>
+		<path d="M620 330 L727 302 L727 730 L620 714 Z" fill="#F2EFE6" stroke="#F2EFE6" stroke-width="28" stroke-linejoin="round"/>
+		<path d="M778 407 L852 387 L852 648 L778 648 Z" fill="#F2EFE6" stroke="#F2EFE6" stroke-width="24" stroke-linejoin="round"/>
+	</g>
+	<text x="500" y="262" font-family="Bahnschrift, 'Arial Narrow', Arial, sans-serif" font-size="150" font-weight="700" font-stretch="condensed" fill="#F2EFE6" letter-spacing="2">BACK<tspan fill="#D9FF3D">LOT</tspan></text>
+	<text x="506" y="330" font-family="Bahnschrift, 'Segoe UI', Arial, sans-serif" font-size="34" fill="#B9B5AA">The control room for Roblox game studios</text>
+	<g font-family="Bahnschrift, 'Segoe UI', Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="1.5">
+		<rect x="506" y="368" width="318" height="44" fill="#D9FF3D"/><text x="665" y="397" text-anchor="middle" fill="#0B0B0C">PUBLISH WITHOUT STUDIO</text>
+		<rect x="838" y="368" width="190" height="44" fill="none" stroke="#F2EFE6" stroke-width="2"/><text x="933" y="397" text-anchor="middle" fill="#F2EFE6">LIVE METRICS</text>
+		<rect x="1042" y="368" width="140" height="44" fill="none" stroke="#F2EFE6" stroke-width="2"/><text x="1112" y="397" text-anchor="middle" fill="#F2EFE6">REVENUE</text>
+		<rect x="1196" y="368" width="186" height="44" fill="#FF4A1C"/><text x="1289" y="397" text-anchor="middle" fill="#0B0B0C">OPEN SOURCE</text>
+	</g>
+</svg>

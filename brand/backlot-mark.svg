@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="120 180 800 680">
+	<!-- Yalnız işaret (karosuz): koyu zemin üstünde kullanılır -->
+	<path d="M176 325 L563 238 L563 798 L176 752 Z" fill="#D9FF3D" stroke="#D9FF3D" stroke-width="36" stroke-linejoin="round"/>
+	<path d="M620 330 L727 302 L727 730 L620 714 Z" fill="#F2EFE6" stroke="#F2EFE6" stroke-width="28" stroke-linejoin="round"/>
+	<path d="M778 407 L852 387 L852 648 L778 648 Z" fill="#F2EFE6" stroke="#F2EFE6" stroke-width="24" stroke-linejoin="round"/>
+</svg>

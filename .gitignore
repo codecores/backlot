@@ -1,0 +1,16 @@
+node_modules/
+dist/
+release/
+release-test/
+shots/
+
+# Local data: game registry, settings, sales records (buyer ids), backups, encrypted keys never live here but stay out anyway
+data/
+studio.json
+tokens.txt
+*.csv
+.env
+.env.*
+brand/candidates/
+# X profile images, poster and post drafts (local only)
+brand/x-profile/

@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Translations are complete
+        run: node scripts/i18n-check.mjs
+      - name: Game list import and export
+        run: node scripts/transfer-test.mjs
+      - name: Sales export import
+        run: node scripts/sales-import-test.mjs
+      - name: Project folder matching
+        run: node scripts/folders-test.mjs
+      - name: End to end (real app, temporary data folder)
+        run: npm test
+      - name: First-run wizard with an empty game list
+        run: node scripts/onboarding-test.mjs en
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.os }}
+          path: shots/
+          if-no-files-found: ignore
+
+  mac-installer:
+    # The one-line installer from the README, against the latest published release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install with the script
+        run: BACKLOT_INSTALL_DIR="$RUNNER_TEMP/apps" BACKLOT_NO_OPEN=1 bash -c 'mkdir -p "$BACKLOT_INSTALL_DIR" && bash scripts/install-mac.sh'
+      - name: The app is there and starts
+        run: |
+          test -d "$RUNNER_TEMP/apps/Backlot.app"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$RUNNER_TEMP/apps/Backlot.app/Contents/Info.plist"
+          "$RUNNER_TEMP/apps/Backlot.app/Contents/MacOS/Backlot" --user-data-dir="$RUNNER_TEMP/profile" &
+          sleep 12
+          pgrep -f "Backlot.app/Contents/MacOS/Backlot" > /dev/null
+          pkill -f "Backlot.app/Contents/MacOS/Backlot" || true

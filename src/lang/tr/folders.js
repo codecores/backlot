@@ -1,0 +1,17 @@
+export default {
+	"Project folders": "Proje klasörleri",
+	"only needed to publish from Backlot and for the event calendar": "yalnız Backlot'tan yayın ve etkinlik takvimi için gerekir",
+	"Find projects in a folder": "Klasörde projeleri bul",
+	"Pick the folder where your game code lives. It can be one game's repository or a folder that holds several games: Backlot finds the Rojo projects inside and links each game to its own. You can also choose a folder per game in the list above.": "Oyun kodunuzun durduğu klasörü seçin. Tek bir oyunun deposu da olabilir, birkaç oyunun durduğu bir klasör de: Backlot içindeki Rojo projelerini bulur ve her oyunu kendi projesine bağlar. Yukarıdaki listeden oyun başına klasör de seçebilirsiniz.",
+	"{found} / {total} games linked": "{found} / {total} oyun bağlı",
+	"To publish you also need": "Yayın için ayrıca gerekenler",
+	"{rokit} with {rojo} and {lune} in the project's {file} (or in a parent folder), and the project in a git repository.": "{rokit} ve projenin {file} dosyasında (ya da bir üst klasörde) {rojo} ile {lune}; proje bir git deposunda olmalı.",
+	"Linked: {list}": "Bağlandı: {list}",
+	"No matching project found for: {list}. Use \"Choose folder\" on that game.": "Şu oyunlar için eşleşen proje bulunamadı: {list}. O oyunda \"Klasör seç\" düğmesini kullanın.",
+	"Every game already has a project folder.": "Bütün oyunların proje klasörü zaten var.",
+	"no project folder": "proje klasörü yok",
+	"Change folder": "Klasörü değiştir",
+	"Choose folder": "Klasör seç",
+	"Player key format": "Oyuncu anahtarı biçimi",
+	"The DataStore key of one player's record; {userId} is replaced with the player's user ID. Default: player_{userId}.": "Bir oyuncunun kaydının DataStore anahtarı; {userId} yerine oyuncunun kullanıcı kimliği gelir. Varsayılan: player_{userId}.",
+};

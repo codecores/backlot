@@ -1,0 +1,403 @@
+// Satışlar: Creator Hub'dan indirilen "SalesV2_*.csv" dosyaları (Roblox satış geçmişini API ile vermiyor).
+// Dosyalar data/sales/ altına kopyalanır (alıcı kimliği içerir: yalnız yerelde durur, git dışı). Aynı satış iki dosyada
+// varsa kimliğine göre tek sayılır.
+import fs from "node:fs";
+import path from "node:path";
+import { repoPath, dataPath } from "./paths.mjs";
+import { getSettings, readJson, writeJson, readLines, appendLine } from "./store.mjs";
+import { rbx, rbxAll } from "./http.mjs";
+import { requireKey, keyFor } from "./keys.mjs";
+import { loadRegistry } from "./registry.mjs";
+import { query } from "./metrics.mjs";
+import { pool } from "./http.mjs";
+import { t } from "./i18n.mjs";
+
+// ---- Canlı satış akışı: oyun her satışı MemoryStore'daki sıralı listeye yazar (extras/SalesFeed.luau, docs/live-sales.md),
+// uygulama Open Cloud ile okur ve kendi kaydına ekler (data/sales/live-<oyun>.ndjson). Listedeki kayıtlar 14 günde silinir;
+// uygulamanın kaydı kalıcıdır. Yalnız oyun sunucusunda tamamlanan satışlar gelir (siteden alınan game pass gelmez).
+const liveFile = (game) => "sales/live-" + game.id + ".ndjson";
+const state = {}; // gameId -> { lastPull, error, known:Set }
+
+async function productNames(game, need) {
+	const file = "cache/product-names-" + game.id + ".json";
+	let cache = readJson(file, { at: 0, names: {} });
+	const missing = need.some((id) => !cache.names[id]);
+	if (Date.now() - cache.at > 3600000 || !cache.prices || (missing && Date.now() - cache.at > 60000)) {
+		try {
+			const [pk, dk] = await Promise.all([keyFor("passRead"), keyFor("productRead")]);
+			const names = { ...cache.names }, prices = { ...cache.prices };
+			if (pk) for (const p of await rbxAll("https://apis.roblox.com/game-passes/v1/universes/" + game.universeId + "/game-passes/creator?pageSize=50", "gamePasses", { key: pk })) names[p.gamePassId] = p.name;
+			if (dk) for (const p of await rbxAll("https://apis.roblox.com/developer-products/v2/universes/" + game.universeId + "/developer-products/creator?pageSize=50", "developerProducts", { key: dk })) {
+				names[p.productId] = p.name;
+				if (p.priceInformation?.defaultPriceInRobux) prices[p.productId] = p.priceInformation.defaultPriceInRobux;
+			}
+			cache = { at: Date.now(), names, prices };
+			writeJson(file, cache);
+		} catch {
+			cache.at = Date.now() - 3600000 + 120000; // 2 dk sonra yeniden dene
+		}
+	}
+	return { names: cache.names, prices: cache.prices || {} };
+}
+
+// Roblox'un bize yazdığı tutar (satış dökümünde 372 satışta ölçüldü, 2026-12-06): game pass'te %70 yuvarlanır
+// (234 -> 164, 149 -> 104), developer product'ta yukarı yuvarlanır (9 -> 7, 15 -> 11, 35 -> 25).
+export function earnings(type, price) {
+	if (!(price > 0)) return 0;
+	return type === "Game Pass" ? Math.round(price * 0.7) : Math.ceil(price * 0.7 - 1e-9);
+}
+
+function normalize(game, item, { names, prices }) {
+	const v = typeof item.value === "string" ? JSON.parse(item.value) : item.value;
+	if (!v || typeof v !== "object" || !v.t || v.st) return null; // Studio denemesi sayılmaz
+	const ad = v.k === "ad";
+	// Developer product'ta kazanç liste fiyatından hesaplanır: makbuzdaki ödenen tutar farklı olabiliyor
+	// (Next Tool: liste 15, makbuz 14, Roblox'un yazdığı 11)
+	const paid = ad ? 0 : Number(v.p) || 0;
+	const price = ad ? 0 : (v.k === "product" && prices[v.id]) || paid;
+	return {
+		id: "live:" + (item.id ?? item.key ?? item.path),
+		buyer: String(v.u ?? ""),
+		time: new Date(Number(v.t)).toISOString(),
+		location: "Game",
+		locationId: String(v.pl ?? ""),
+		universeId: game.universeId,
+		universe: game.name,
+		assetId: String(v.id ?? ""),
+		asset: names[v.id] || String(v.s || "").replace(/^Pass_/, "") || "?",
+		type: v.k === "pass" ? "Game Pass" : ad ? "Reklam ödülü" : "Developer Product",
+		status: "Canlı",
+		revenue: earnings(v.k === "pass" ? "Game Pass" : "Developer Product", price),
+		price,
+		paid,
+		live: true,
+	};
+}
+
+export function liveRows(game) {
+	// Kazanç okurken yeniden hesaplanır: eski kayıtlar ödenen tutardan ve aşağı yuvarlanarak yazılmıştı
+	const prices = readJson("cache/product-names-" + game.id + ".json", {}).prices || {};
+	return readLines(liveFile(game)).map((r) => {
+		if (r.type === "Reklam ödülü") return r;
+		const price = r.paid == null && r.type === "Developer Product" && prices[r.assetId] ? prices[r.assetId] : r.price;
+		return { ...r, price, revenue: earnings(r.type, price) };
+	});
+}
+
+// Yeni satışları çeker, kayda ekler, yenilerini (eskiden yeniye) döndürür
+export async function pullLive(game) {
+	if (!game.salesFeed) return [];
+	const st = (state[game.id] ||= { lastPull: null, error: null, known: null });
+	try {
+		const key = await requireKey("memoryRead");
+		if (!st.known) st.known = new Set(liveRows(game).map((r) => r.id));
+		const base = "https://apis.roblox.com/cloud/v2/universes/" + game.universeId + "/memory-store/sorted-maps/" + encodeURIComponent(game.salesFeed) + "/items?maxPageSize=100&orderBy=desc";
+		const fresh = [];
+		let token = "";
+		for (let page = 0; page < 20; page++) {
+			const data = await rbx(base + (token ? "&pageToken=" + encodeURIComponent(token) : ""), { key, retries: 1, timeout: 12000 });
+			const items = data.items ?? [];
+			const news = items.filter((i) => !st.known.has("live:" + (i.id ?? i.key ?? i.path)));
+			fresh.push(...news);
+			token = data.nextPageToken;
+			if (!token || news.length < items.length) break; // bilinen kayda ulaşıldı
+		}
+		const names = await productNames(game, fresh.map((i) => (typeof i.value === "string" ? JSON.parse(i.value) : i.value)?.id));
+		const rows = [];
+		for (const item of fresh) {
+			let row = null;
+			try {
+				row = normalize(game, item, names);
+			} catch {}
+			st.known.add("live:" + (item.id ?? item.key ?? item.path));
+			if (row) rows.push(row);
+		}
+		rows.sort((a, b) => (a.time < b.time ? -1 : 1));
+		for (const row of rows) appendLine(liveFile(game), row);
+		st.lastPull = new Date().toISOString();
+		st.error = null;
+		st.errorCode = null;
+		return rows;
+	} catch (e) {
+		st.error = e.message;
+		st.errorCode = e.code ?? null;
+		return [];
+	}
+}
+
+export async function pullAllLive() {
+	const out = [];
+	for (const game of loadRegistry().games) if (game.salesFeed) out.push(...(await pullLive(game)));
+	return out;
+}
+
+// Arayüz için canlı durum: son satışlar, bugün, son çekim
+export function liveStatus() {
+	const games = loadRegistry().games.filter((g) => g.salesFeed);
+	const rows = games.flatMap((g) => liveRows(g)).sort((a, b) => (a.time < b.time ? 1 : -1));
+	const today = new Date().toISOString().slice(0, 10);
+	const isAd = (r) => r.type === "Reklam ödülü";
+	const todays = rows.filter((r) => r.time.slice(0, 10) === today && !isAd(r));
+	const ads = rows.filter(isAd);
+	const adsToday = ads.filter((r) => r.time.slice(0, 10) === today);
+	const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+	return {
+		enabled: games.length > 0,
+		games: games.map((g) => ({ id: g.id, name: g.name, lastPull: state[g.id]?.lastPull ?? null, error: state[g.id]?.error ?? null, errorCode: state[g.id]?.errorCode ?? null })),
+		total: rows.length,
+		first: rows.at(-1)?.time ?? null,
+		// Reklam ödülü satış değildir (Robux harcanmaz): listede gösterilmez, yalnız sayılır
+		latest: rows.filter((r) => !isAd(r)).slice(0, 25),
+		ads: { today: adsToday.length, viewers: new Set(adsToday.map((r) => r.buyer)).size, yesterday: ads.filter((r) => r.time.slice(0, 10) === yesterday).length },
+		today: { units: todays.length, revenue: todays.reduce((a, r) => a + r.revenue, 0), gross: todays.reduce((a, r) => a + r.price, 0) },
+		rate: getSettings().devexRate,
+	};
+}
+
+const DIR = () => path.dirname(dataPath("sales", "x"));
+
+function parseCsv(text) {
+	const rows = [];
+	let row = [], field = "", quoted = false;
+	const src = text.replace(/^\uFEFF/, "");
+	for (let i = 0; i < src.length; i++) {
+		const c = src[i];
+		if (quoted) {
+			if (c === '"' && src[i + 1] === '"') { field += '"'; i++; }
+			else if (c === '"') quoted = false;
+			else field += c;
+		} else if (c === '"') quoted = true;
+		else if (c === ",") { row.push(field); field = ""; }
+		else if (c === "\n" || c === "\r") {
+			if (c === "\r" && src[i + 1] === "\n") i++;
+			row.push(field); field = "";
+			if (row.length > 1 || row[0] !== "") rows.push(row);
+			row = [];
+		} else field += c;
+	}
+	if (field !== "" || row.length) { row.push(field); rows.push(row); }
+	return rows;
+}
+
+export function importFile(file) {
+	const text = fs.readFileSync(file, "utf8");
+	const rows = parseCsv(text);
+	const header = rows[0] || [];
+	if (!header.includes("Asset Id") || !header.includes("Revenue")) throw new Error(t("This file is not a Roblox sales export (SalesV2)"));
+	const target = path.join(DIR(), path.basename(file));
+	if (path.resolve(file) !== path.resolve(target)) fs.copyFileSync(file, target);
+	return { file: path.basename(file), rows: rows.length - 1 };
+}
+
+// Depo kökündeki SalesV2_*.csv dosyalarını kendiliğinden içe alır
+export function autoImport() {
+	const imported = [];
+	const root = repoPath();
+	if (!root) return imported;
+	try {
+		for (const f of fs.readdirSync(root)) {
+			if (/^SalesV2_.*\.csv$/i.test(f) && !fs.existsSync(path.join(DIR(), f))) imported.push(importFile(path.join(root, f)));
+		}
+	} catch {}
+	return imported;
+}
+
+function loadAll() {
+	const seen = new Map();
+	const files = [];
+	let list = [];
+	try {
+		list = fs.readdirSync(DIR()).filter((x) => x.toLowerCase().endsWith(".csv"));
+	} catch {}
+	for (const f of list) {
+		const rows = parseCsv(fs.readFileSync(path.join(DIR(), f), "utf8"));
+		const h = rows[0];
+		const col = (name) => h.indexOf(name);
+		const ix = { id: col("Id"), buyer: col("Buyer User Id"), time: col("Date and Time"), location: col("Location"), locationId: col("Location Id"), universeId: col("Universe Id"), universe: col("Universe"), assetId: col("Asset Id"), asset: col("Asset Name"), type: col("Asset Type"), status: col("Status"), revenue: col("Revenue"), price: col("Price") };
+		let n = 0;
+		for (const r of rows.slice(1)) {
+			if (!r[ix.id]) continue;
+			n++;
+			seen.set(r[ix.id], { id: r[ix.id], buyer: r[ix.buyer], time: r[ix.time], location: r[ix.location], locationId: r[ix.locationId], universeId: Number(r[ix.universeId]) || null, universe: r[ix.universe], assetId: r[ix.assetId], asset: r[ix.asset], type: r[ix.type], status: r[ix.status], revenue: Number(r[ix.revenue]) || 0, price: Number(r[ix.price]) || 0 });
+		}
+		files.push({ file: f, rows: n });
+	}
+	return { sales: [...seen.values()].sort((a, b) => (a.time < b.time ? -1 : 1)), files };
+}
+
+// universeId verilmezse bütün stüdyo. days: son N gün (verinin son gününden geriye)
+export function summary({ universeId = null, days = 30 } = {}) {
+	autoImport();
+	const loaded = loadAll();
+	const files = loaded.files;
+	// Canlı akış + döküm: aynı satış ikisinde de varsa (alıcı + ürün, 3 dk içinde) canlı olan sayılır
+	const live = loadRegistry().games.filter((g) => g.salesFeed).flatMap((g) => liveRows(g));
+	const seen = new Set();
+	for (const r of live) { const m = Math.floor(new Date(r.time).getTime() / 180000); for (const d of [-1, 0, 1]) seen.add(r.buyer + "|" + r.assetId + "|" + (m + d)); }
+	const sales = [...loaded.sales.filter((s) => !seen.has(s.buyer + "|" + s.assetId + "|" + Math.floor(new Date(s.time).getTime() / 180000))), ...live].sort((a, b) => (a.time < b.time ? -1 : 1));
+	const rate = getSettings().devexRate;
+	const all = universeId ? sales.filter((s) => s.universeId === Number(universeId)) : sales;
+	if (!all.length) return { empty: true, files, rate };
+	// Pencere bugünde biter (UTC): eski bir döküm pencereyi geçmişe çekmesin
+	const lastDay = new Date().toISOString().slice(0, 10);
+	const from = new Date(new Date(lastDay).getTime() - (days - 1) * 864e5).toISOString().slice(0, 10);
+	const rows = all.filter((s) => s.time.slice(0, 10) >= from && s.type !== "Reklam ödülü");
+	const adRewards = all.filter((s) => s.time.slice(0, 10) >= from && s.type === "Reklam ödülü").length;
+	const group = (keyFn, init) => {
+		const m = new Map();
+		for (const s of rows) {
+			const k = keyFn(s);
+			let g = m.get(k);
+			if (!g) m.set(k, (g = { key: k, revenue: 0, gross: 0, units: 0, buyers: new Set(), ...init(s) }));
+			g.revenue += s.revenue;
+			g.gross += s.price;
+			g.units++;
+			g.buyers.add(s.buyer);
+		}
+		return [...m.values()].map((g) => ({ ...g, buyers: g.buyers.size }));
+	};
+	const byDayMap = new Map(group((s) => s.time.slice(0, 10), () => ({})).map((g) => [g.key, g]));
+	const byDay = [];
+	for (let t = new Date(from).getTime(); t <= new Date(lastDay).getTime(); t += 864e5) {
+		const d = new Date(t).toISOString().slice(0, 10);
+		byDay.push(byDayMap.get(d) ?? { key: d, revenue: 0, gross: 0, units: 0, buyers: 0 });
+	}
+	const buyers = new Set(rows.map((s) => s.buyer));
+	const revenue = rows.reduce((a, s) => a + s.revenue, 0);
+	const perBuyer = new Map();
+	for (const s of rows) perBuyer.set(s.buyer, (perBuyer.get(s.buyer) || 0) + s.revenue);
+	const top = [...perBuyer.entries()].sort((a, b) => b[1] - a[1]);
+	return {
+		empty: false,
+		// gün -> oyun -> net gelir (API ile birleştirmek için)
+		dayUniverse: (() => {
+			const m = {};
+			for (const s of rows) ((m[s.time.slice(0, 10)] ||= {})[s.universeId] = (m[s.time.slice(0, 10)][s.universeId] || 0) + s.revenue);
+			return m;
+		})(),
+		liveCount: live.length,
+		adRewards,
+		files,
+		rate,
+		coverage: { from: all[0].time.slice(0, 10), to: lastDay, total: all.length },
+		range: { from, to: lastDay, days },
+		totals: {
+			revenue,
+			gross: rows.reduce((a, s) => a + s.price, 0),
+			usd: revenue * rate,
+			units: rows.length,
+			buyers: buyers.size,
+			arppu: buyers.size ? revenue / buyers.size : 0,
+			repeatBuyers: [...perBuyer.values()].length ? rows.length - buyers.size : 0,
+			topBuyerShare: revenue ? (top[0]?.[1] ?? 0) / revenue : 0,
+			pending: rows.filter((s) => s.status === "Pending").reduce((a, s) => a + s.revenue, 0),
+		},
+		byDay,
+		// Ada göre: dökümdeki "Asset Id" developer product'ta ürün kimliğinden farklıdır, canlı akışla ancak adla birleşir
+		byAsset: group((s) => s.type + "|" + s.asset, (s) => ({ name: s.asset, type: s.type, price: s.price, assetId: s.assetId })).sort((a, b) => b.revenue - a.revenue),
+		byType: group((s) => s.type, () => ({})).sort((a, b) => b.revenue - a.revenue),
+		byPlace: group((s) => s.locationId, (s) => ({ location: s.location })).sort((a, b) => b.revenue - a.revenue),
+		byUniverse: universeId ? [] : group((s) => String(s.universeId), (s) => ({ name: s.universe })).sort((a, b) => b.revenue - a.revenue),
+		byHour: (() => {
+			const h = Array.from({ length: 24 }, (_, i) => ({ key: i, revenue: 0, units: 0 }));
+			for (const s of rows) { const x = h[new Date(s.time).getUTCHours()]; x.revenue += s.revenue; x.units++; }
+			return h;
+		})(),
+		recent: rows.slice(-40).reverse().map((s) => ({ time: s.time, asset: s.asset, type: s.type, revenue: s.revenue, price: s.price, status: s.status, universe: s.universe, locationId: s.locationId })),
+	};
+}
+
+// ---- Roblox analitiğinden gelir (anahtar: universe.analytics read). Döküm ya da oyun tarafında kurulum gerektirmez.
+// Verdiği: günlük net gelir (Robux; satış dökümünün günlük toplamıyla birebir aynı çıktı, 10 günde ölçüldü 2026-12-06),
+// kaynak (pass / ürün), cihaz ve ülke kırılımı. Vermediği: ürün bazında satış, tek tek satışlar, alıcı, gün içi.
+// Roblox bu seriyi yaklaşık 2 gün geriden yayınlar.
+async function apiRevenue(game, from, to) {
+	const startTime = from + "T00:00:00Z", endTime = new Date(new Date(to).getTime() + 864e5).toISOString().slice(0, 10) + "T00:00:00Z";
+	const base = { metric: "DailyRevenue", granularity: "OneDay", startTime, endTime };
+	const daily = await query(game.universeId, base);
+	const days = {};
+	for (const p of daily[0]?.points || []) days[p.t.slice(0, 10)] = Math.round(p.v);
+	const split = async (dimension) => {
+		try {
+			return (await query(game.universeId, { ...base, breakdown: [dimension] }))
+				.map((s) => ({ key: s.label, revenue: Math.round(s.points.reduce((a, p) => a + p.v, 0)) }))
+				.filter((s) => s.revenue > 0 && !/RESERVED|UNKNOWN/i.test(s.key));
+		} catch {
+			return [];
+		}
+	};
+	const [source, platform, country, paying] = await Promise.all([split("RevenueSource"), split("Platform"), split("Country"), query(game.universeId, { ...base, metric: "PayingUsers" }).catch(() => [])]);
+	return { days, source, platform, country, payingDays: Math.round((paying[0]?.points || []).reduce((a, p) => a + p.v, 0)) };
+}
+
+const addInto = (list, rows) => {
+	for (const r of rows) {
+		const hit = list.find((x) => x.key === r.key);
+		if (hit) hit.revenue += r.revenue;
+		else list.push({ ...r });
+	}
+};
+
+// Gelir özeti: kayıtlı satışlar (canlı akış + döküm) + Roblox analitiği. Bir oyunun bir günü tek kaynaktan sayılır,
+// kaynaklar toplanmaz: analitikte o gün varsa o (Roblox'un kesin toplamı), yoksa kayıtlı satışlar (son ~2 gün).
+export async function summaryWithApi({ universeId = null, days = 30 } = {}) {
+	const detail = summary({ universeId, days });
+	const today = new Date().toISOString().slice(0, 10);
+	const from = new Date(new Date(today).getTime() - (days - 1) * 864e5).toISOString().slice(0, 10);
+	const games = loadRegistry().games.filter((g) => !universeId || Number(g.universeId) === Number(universeId));
+	const api = { used: false, through: null, games: [], errors: [], source: [], platform: [], country: [], payingDays: 0 };
+	const perGame = {};
+	if (games.length && (await keyFor("analytics"))) {
+		const results = await pool(games, 2, (g) => apiRevenue(g, from, today));
+		results.forEach((r, i) => {
+			const g = games[i];
+			if (!r.ok) return void api.errors.push({ game: g.name, error: r.error });
+			const dates = Object.keys(r.value.days);
+			if (!dates.length) return;
+			perGame[g.universeId] = r.value.days;
+			api.used = true;
+			api.games.push(g.name);
+			const last = dates.sort().at(-1);
+			if (!api.through || last > api.through) api.through = last;
+			addInto(api.source, r.value.source);
+			addInto(api.platform, r.value.platform);
+			addInto(api.country, r.value.country);
+			api.payingDays += r.value.payingDays;
+		});
+	} else if (games.length) api.errors.push({ game: null, error: t("No API key with analytics access (universe.analytics: read)"), code: "NO_KEY" });
+	for (const k of ["source", "platform", "country"]) api[k].sort((a, b) => b.revenue - a.revenue);
+	if (detail.empty && !api.used) return { ...detail, api };
+	const base = detail.empty
+		? { empty: false, noDetail: true, liveCount: 0, adRewards: 0, files: detail.files, rate: detail.rate, dayUniverse: {}, coverage: null, range: { from, to: today, days }, totals: { revenue: 0, gross: 0, units: 0, buyers: 0, arppu: 0, repeatBuyers: 0, topBuyerShare: 0, pending: 0 }, byDay: [], byAsset: [], byType: [], byPlace: [], byUniverse: [], byHour: [], recent: [] }
+		: detail;
+	// Gün gün birleştir
+	const detailUnits = new Map(base.byDay.map((d) => [d.key, d.units]));
+	const byDay = [];
+	const perUniverse = {};
+	for (let t = new Date(from).getTime(); t <= new Date(today).getTime(); t += 864e5) {
+		const d = new Date(t).toISOString().slice(0, 10);
+		let revenue = 0, fromApi = 0, fromDetail = 0;
+		const ids = new Set([...Object.keys(perGame), ...Object.keys(base.dayUniverse[d] || {})]);
+		for (const id of ids) {
+			const a = perGame[id]?.[d], b = base.dayUniverse[d]?.[id];
+			const v = a ?? b ?? 0;
+			if (a != null) fromApi++;
+			else if (b != null) fromDetail++;
+			revenue += v;
+			perUniverse[id] = (perUniverse[id] || 0) + v;
+		}
+		byDay.push({ key: d, revenue, units: detailUnits.get(d) ?? 0, source: fromApi && fromDetail ? "mixed" : fromApi ? "api" : fromDetail ? "detail" : "none" });
+	}
+	const revenue = byDay.reduce((a, d) => a + d.revenue, 0);
+	const names = Object.fromEntries(loadRegistry().games.map((g) => [String(g.universeId), g.name]));
+	return {
+		...base,
+		dayUniverse: undefined,
+		api,
+		byDay,
+		// Kayıtlı satışların toplamı ayrıca kalır: ürün tablosu ve satış sayısı ondan gelir
+		detailRevenue: base.totals.revenue,
+		totals: { ...base.totals, revenue, usd: revenue * base.rate },
+		byUniverse: universeId ? [] : Object.entries(perUniverse).map(([id, v]) => ({ key: id, name: names[id] || base.byUniverse.find((u) => u.key === id)?.name || id, revenue: v })).filter((u) => u.revenue > 0).sort((a, b) => b.revenue - a.revenue),
+	};
+}

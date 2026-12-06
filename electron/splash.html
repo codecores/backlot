@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'" />
+<title>Backlot</title>
+<style>
+	html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; -webkit-user-select: none; cursor: default; }
+	body { display: grid; place-items: center; font-family: Bahnschrift, "DIN Condensed", "Avenir Next Condensed", "Segoe UI", sans-serif; }
+	.card { position: relative; width: 404px; height: 244px; background: #0b0b0c; border: 2px solid #f1eee6; box-shadow: 6px 6px 0 #d9ff3d; overflow: hidden; animation: pop .42s cubic-bezier(.2, 1.5, .4, 1) both; }
+	@keyframes pop { from { transform: scale(.86) rotate(-2deg); opacity: 0; } to { transform: none; opacity: 1; } }
+	.stripes { position: absolute; inset: 0; background: repeating-linear-gradient(-45deg, transparent 0 22px, rgba(217, 255, 61, .05) 22px 44px); animation: slide 1.6s linear infinite; }
+	@keyframes slide { to { background-position: 62px 0; } }
+	.row { position: absolute; left: 28px; top: 48px; display: flex; align-items: center; gap: 18px; }
+	.mark { width: 92px; height: 92px; border: 2px solid #f1eee6; border-radius: 22px; overflow: hidden; display: grid; place-items: center; transform: rotate(-4deg); animation: stamp .5s .12s cubic-bezier(.2, 1.7, .4, 1) both; }
+	.mark img { width: 100%; height: 100%; object-fit: cover; }
+	@keyframes stamp { from { transform: scale(2.2) rotate(14deg); opacity: 0; } to { transform: rotate(-4deg); opacity: 1; } }
+	h1 { margin: 0; color: #f1eee6; font-size: 44px; line-height: .92; font-weight: 700; font-stretch: condensed; letter-spacing: .5px; text-transform: uppercase; }
+	h1 span { display: block; overflow: hidden; }
+	h1 b { display: block; font-weight: 700; animation: rise .45s cubic-bezier(.2, .9, .3, 1) both; }
+	h1 span:nth-child(1) b { animation-delay: .22s; }
+	h1 span:nth-child(2) b { animation-delay: .32s; color: #d9ff3d; }
+	@keyframes rise { from { transform: translateY(105%); } to { transform: none; } }
+	.tag { position: absolute; right: 22px; top: 18px; background: #ff4a1c; color: #0b0b0c; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; padding: 3px 8px; transform: rotate(3deg); text-transform: uppercase; animation: stamp2 .35s .55s cubic-bezier(.2, 1.7, .4, 1) both; }
+	@keyframes stamp2 { from { transform: scale(1.8) rotate(-10deg); opacity: 0; } to { transform: rotate(3deg); opacity: 1; } }
+	.foot { position: absolute; left: 28px; right: 28px; bottom: 26px; }
+	.label { display: flex; justify-content: space-between; color: #8d897f; font-size: 11.5px; letter-spacing: 1.4px; text-transform: uppercase; margin-bottom: 8px; }
+	.bar { height: 10px; border: 2px solid #f1eee6; background: #17171a; overflow: hidden; }
+	.bar i { display: block; height: 100%; width: 100%; background: repeating-linear-gradient(-45deg, #d9ff3d 0 8px, #b9dc22 8px 16px); transform-origin: left; animation: fill 1.5s cubic-bezier(.3, .1, .2, 1) both; }
+	@keyframes fill { from { transform: scaleX(0); } 70% { transform: scaleX(.82); } to { transform: scaleX(1); } }
+</style>
+</head>
+<body>
+	<div class="card">
+		<div class="stripes"></div>
+		<div class="tag" id="tag">Control panel</div>
+		<div class="row">
+			<div class="mark"><img src="../assets/icon.png" alt="" /></div>
+			<h1 lang="en"><span><b>Back</b></span><span><b>lot</b></span></h1>
+		</div>
+		<div class="foot">
+			<div class="label"><span id="opening">Starting</span><span id="v"></span></div>
+			<div class="bar"><i></i></div>
+		</div>
+	</div></body>
+</html>

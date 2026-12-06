@@ -1,0 +1,26 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead. Screenshots help.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Backlot version
+      description: Bottom left corner of the app
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Operating system
+      options: [Windows, macOS]
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Anything else
+      description: Error text from the app, if any. Never paste an API key.

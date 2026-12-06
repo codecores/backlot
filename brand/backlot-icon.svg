@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+	<!-- Backlot simgesi: arka arkaya duran üç dekor paneli (set + yayın hattı). Karo köşe yarıçapı %22. -->
+	<rect width="1024" height="1024" rx="225" fill="#0B0B0C"/>
+	<path d="M176 325 L563 238 L563 798 L176 752 Z" fill="#D9FF3D" stroke="#D9FF3D" stroke-width="36" stroke-linejoin="round"/>
+	<path d="M620 330 L727 302 L727 730 L620 714 Z" fill="#F2EFE6" stroke="#F2EFE6" stroke-width="28" stroke-linejoin="round"/>
+	<path d="M778 407 L852 387 L852 648 L778 648 Z" fill="#F2EFE6" stroke="#F2EFE6" stroke-width="24" stroke-linejoin="round"/>
+</svg>

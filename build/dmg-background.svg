@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 480" width="660" height="480">
+	<rect width="660" height="480" fill="#F2EFE6"/>
+	<rect x="0" y="0" width="660" height="8" fill="#0B0B0C"/>
+	<text x="330" y="52" text-anchor="middle" font-family="Bahnschrift, 'Arial Narrow', Arial, sans-serif" font-size="25" font-weight="700" fill="#0B0B0C" letter-spacing="0.5">1 · DRAG BACKLOT TO APPLICATIONS</text>
+	<g stroke="#0B0B0C" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M262 150 H392"/><path d="M372 132 L394 150 L372 168"/>
+	</g>
+	<rect x="24" y="258" width="392" height="198" fill="#0B0B0C"/>
+	<rect x="24" y="258" width="612" height="40" fill="#FF4A1C"/>
+	<text x="42" y="285" font-family="Bahnschrift, 'Arial Narrow', Arial, sans-serif" font-size="20" font-weight="700" fill="#0B0B0C" letter-spacing="0.6">2 · FIRST LAUNCH NEEDS ONE EXTRA STEP</text>
+	<g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#F2EFE6">
+		<text x="42" y="320">Backlot is open source and not signed with a paid</text>
+		<text x="42" y="337">Apple certificate, so macOS blocks it once. Do A or B:</text>
+		<text x="42" y="362" font-weight="700" fill="#D9FF3D">A  Terminal</text>
+		<text x="42" y="418" font-weight="700" fill="#D9FF3D">B  System Settings</text>
+		<text x="42" y="436">Privacy &amp; Security &gt; Open Anyway</text>
+	</g>
+	<rect x="42" y="371" width="300" height="26" fill="#1C1C1F" stroke="#D9FF3D" stroke-width="1.5"/>
+	<text x="51" y="389" font-family="Consolas, Menlo, monospace" font-size="12.5" fill="#D9FF3D">xattr -cr /Applications/Backlot.app</text>
+	<text x="528" y="320" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#0B0B0C">Copy the command from here</text>
+	<text x="528" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#55524a">text file · web page with a copy button</text>
+</svg>
