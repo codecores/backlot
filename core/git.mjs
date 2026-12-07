@@ -19,7 +19,11 @@ export async function gitInfo(cwd) {
 		exec("git", ["status", "--porcelain"], { cwd }),
 		exec("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd }),
 	]);
-	if (head.code !== 0) return { ok: false, error: t("could not read git") };
+	if (head.code !== 0) {
+		// git'in kendi sözü (ya da git hiç çalışmadıysa süreç hatası): sebep ekranda görünsün
+		const detail = (head.stderr.trim() || head.error?.message || "").split("\n").slice(0, 3).join(" ").slice(0, 400);
+		return { ok: false, error: t("could not read git"), detail, denied: /operation not permitted|permission denied|EPERM|EACCES/i.test(detail) };
+	}
 	const [hash, subject, date, author] = head.stdout.trim().split("\x1f");
 	const dirty = status.stdout.split("\n").filter(Boolean).map((l) => ({ state: l.slice(0, 2).trim(), file: l.slice(3) }));
 	return { ok: true, hash, subject, date, author, branch: branch.stdout.trim(), dirty, dirtyCount: dirty.length };

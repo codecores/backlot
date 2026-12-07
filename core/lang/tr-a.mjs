@@ -69,6 +69,9 @@ export default {
 	"Import game list": "Oyun listesini içe al",
 	"The player key format must contain {userId}": "Oyuncu anahtarı biçiminde {userId} bulunmalı",
 	"No Rojo project file (*.project.json) in this folder or its subfolders": "Bu klasörde ya da alt klasörlerinde Rojo proje dosyası (*.project.json) yok",
-	"No Rojo project file (*.project.json) in this folder": "Bu klasörde Rojo proje dosyası (*.project.json) yok",
+	"No Rojo project file (*.project.json) in this folder: {dir}": "Bu klasörde Rojo proje dosyası (*.project.json) yok: {dir}",
+	"Could not read this folder: {dir} ({error})": "Bu klasör okunamadı: {dir} ({error})",
+	"git said: {detail}": "git'in yanıtı: {detail}",
+	"macOS is blocking Backlot from this folder. Allow it in System Settings > Privacy & Security > Files and Folders (or Full Disk Access), or move the project out of Desktop, Documents and Downloads, then restart Backlot.": "macOS Backlot'un bu klasöre erişmesini engelliyor. Sistem Ayarları > Gizlilik ve Güvenlik > Dosyalar ve Klasörler'den (ya da Tam Disk Erişimi) izin verin ya da projeyi Masaüstü, Belgeler ve İndirilenler dışına taşıyın; sonra Backlot'u yeniden başlatın.",
 	"Folder that holds your game projects": "Oyun projelerinizin durduğu klasör",
 };

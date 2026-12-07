@@ -324,8 +324,14 @@ export function linkFolder(root) {
 
 // Tek oyun için klasör seçimi (içinde Rojo proje dosyası olmalı)
 export function setGameDir(gameId, dir) {
+	// Okunamayan klasör (izin, silinmiş) "proje dosyası yok" gibi görünmesin
+	try {
+		fs.readdirSync(dir);
+	} catch (e) {
+		throw new Error(t("Could not read this folder: {dir} ({error})", { dir, error: e.code || e.message }));
+	}
 	const projects = projectFiles(dir);
-	if (!projects.length) throw new Error(t("No Rojo project file (*.project.json) in this folder"));
+	if (!projects.length) throw new Error(t("No Rojo project file (*.project.json) in this folder: {dir}", { dir }));
 	const registry = loadRegistry();
 	if (!registry.games.some((g) => g.id === gameId)) throw new Error(t("Game is not registered: {id}", { id: gameId }));
 	registry.games = registry.games.map((g) => (g.id === gameId ? assignDir(g, { dir, projects }) : g));

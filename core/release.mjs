@@ -38,7 +38,12 @@ export async function plan(gameId) {
 	const game = getGame(gameId);
 	const dir = gameDir(game); // proje klasörü yoksa NO_REPO
 	const [git, publishKey, downloadKey, restartKey, studio, toolState, remote] = await Promise.all([gitInfo(dir), keyFor("publish"), keyFor("download"), keyFor("restart"), studioRunning(), tools(dir), remoteState(dir)]);
-	if (!git.ok) throw new Error(t("The project folder could not be read as a git repository: {dir}. Publishing needs git to record which commit was shipped (for a submodule: git submodule update --init).", { dir }));
+	if (!git.ok) {
+		const parts = [t("The project folder could not be read as a git repository: {dir}. Publishing needs git to record which commit was shipped (for a submodule: git submodule update --init).", { dir })];
+		if (git.detail) parts.push(t("git said: {detail}", { detail: git.detail }));
+		if (git.denied && process.platform === "darwin") parts.push(t("macOS is blocking Backlot from this folder. Allow it in System Settings > Privacy & Security > Files and Folders (or Full Disk Access), or move the project out of Desktop, Documents and Downloads, then restart Backlot."));
+		throw new Error(parts.join(" "));
+	}
 	const history = getHistory().filter((h) => h.gameId === gameId);
 	const last = {};
 	for (const run of history) for (const p of run.places) if (p.status === "uploaded" && !last[p.key]) last[p.key] = { time: run.time, mode: run.mode, version: p.versionNumber, commit: run.commit };
