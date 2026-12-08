@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { LayoutDashboard, Coins, History as HistoryIcon, KeyRound, Settings as SettingsIcon, Plus } from "lucide-react";
-import { call, onEvent } from "./api.js";
+import { LayoutDashboard, Coins, History as HistoryIcon, KeyRound, Settings as SettingsIcon, Plus, WifiOff, Wifi } from "lucide-react";
+import { call, onEvent, useOnline } from "./api.js";
 import { setNavigator } from "./ui.jsx";
 import { compact, setRate } from "./format.js";
 import { play } from "./sound.js";
@@ -26,6 +26,19 @@ export default function App() {
 	const [liveError, setLiveError] = useState(null);
 	const [onboarding, setOnboarding] = useState(false);
 	const update = useUpdate();
+	// Bağlantı: kesilince kalıcı uyarı, gelince kısa süreli "yeniden kuruldu" bilgisi
+	const online = useOnline();
+	const [restored, setRestored] = useState(false);
+	const wasOnline = React.useRef(true);
+	useEffect(() => {
+		if (online === wasOnline.current) return;
+		wasOnline.current = online;
+		if (!online) return setRestored(false);
+		setRestored(true);
+		refreshLive();
+		const timer = setTimeout(() => setRestored(false), 6000);
+		return () => clearTimeout(timer);
+	}, [online]);
 	const [editor, setEditor] = useState(null); // null | { game: null (yeni) | oyun }
 
 	const refreshLive = () =>
@@ -156,13 +169,25 @@ export default function App() {
 					)}
 					<div className="sidebar-foot">
 						<span>v{info.version}</span>
-						<span>{live ? t("live · {time}", { time: new Date(live.time).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" }) }) : liveError ? t("offline") : t("connecting…")}</span>
+						<span>{!online ? t("offline") : live ? t("live · {time}", { time: new Date(live.time).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" }) }) : liveError ? t("offline") : t("connecting…")}</span>
 					</div>
 				</aside>
 				<div className="main">
 					<div className="topbar">
 						<span lang="en">Backlot</span> <span>/</span> <b lang={game ? "en" : undefined}>{game ? game.name : titles[route.page]}</b>
 					</div>
+					{!online && (
+						<div className="notice bad net-bar" role="status">
+							<WifiOff size={17} />
+							<div className="grow"><b>{t("No internet connection")}</b> · {t("Data will refresh by itself when the connection is back.")}</div>
+						</div>
+					)}
+					{online && restored && (
+						<div className="notice good net-bar" role="status">
+							<Wifi size={17} />
+							<div className="grow"><b>{t("Connection restored")}</b> · {t("Data is being refreshed.")}</div>
+						</div>
+					)}
 					<div className="content" key={route.page + (route.gameId || "")}>
 						<PageBoundary key={route.page + (route.gameId || "") + (route.tab || "")}>
 						{route.page === "overview" && <Overview />}

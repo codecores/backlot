@@ -3,6 +3,43 @@ import { t } from "./i18n.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ---- Bağlantı durumu. İstekler ağ hatası verince kısa bir yoklama yapılır; bağlantı yoksa 5 sn'de bir yeniden bakılır.
+// Uygulama bunu dinler: kesilince haber verir, gelince bekleyen her şeyi yeniler (yeniden başlatmak gerekmez).
+let online = true;
+let probing = null;
+let probeTimer = null;
+const watchers = new Set();
+export const isOnline = () => online;
+export function onConnectivity(fn) {
+	watchers.add(fn);
+	return () => watchers.delete(fn);
+}
+function setOnline(value) {
+	if (value === online) return;
+	online = value;
+	clearInterval(probeTimer);
+	if (!value) {
+		probeTimer = setInterval(checkConnection, 5000);
+		probeTimer.unref?.();
+	}
+	for (const fn of watchers) {
+		try {
+			fn(value);
+		} catch {}
+	}
+}
+// Herhangi bir yanıt (hata kodu da olsa) bağlantı var demektir
+export function checkConnection() {
+	probing ||= fetch(process.env.BACKLOT_PROBE_URL || "https://apis.roblox.com/", { method: "HEAD", signal: AbortSignal.timeout(4000) })
+		.then(() => true, () => false)
+		.then((ok) => {
+			probing = null;
+			setOnline(ok);
+			return ok;
+		});
+	return probing;
+}
+
 export class RbxError extends Error {
 	constructor(status, message, url) {
 		super(message);
@@ -39,9 +76,16 @@ export async function rbx(url, { key, method = "GET", json, body, headers = {}, 
 			response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeout) });
 		} catch (e) {
 			last = new RbxError(0, t("Network error: {error}", { error: e.cause?.code || e.message }), url);
+			// Bağlantı yoksa beklemeden bırak: sayfa dakikalarca "yükleniyor" kalmasın, bağlantı gelince yenilenir
+			if (!(await checkConnection())) {
+				last = new RbxError(0, t("No internet connection"), url);
+				last.code = "OFFLINE";
+				throw last;
+			}
 			await sleep(800 * (attempt + 1));
 			continue;
 		}
+		setOnline(true);
 		if (response.status === 429 || response.status >= 502) {
 			const wait = Number(response.headers.get("retry-after")) * 1000 || 1500 * (attempt + 1);
 			last = new RbxError(response.status, explain(response.status, ""), url);

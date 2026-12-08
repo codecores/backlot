@@ -13,6 +13,7 @@ import * as metrics from "../core/metrics.mjs";
 import * as release from "../core/release.mjs";
 import * as products from "../core/products.mjs";
 import * as sales from "../core/sales.mjs";
+import { isOnline, checkConnection, onConnectivity } from "../core/http.mjs";
 import * as players from "../core/players.mjs";
 import * as events from "../core/events.mjs";
 import { t, tn, locale, setLanguage, getLanguage, resolveLanguage } from "../core/i18n.mjs";
@@ -35,6 +36,8 @@ function applyTheme(theme) {
 }
 
 const api = {
+	"net:status": () => isOnline(),
+	"net:check": () => checkConnection(),
 	"app:info": async () => ({ language: getLanguage(), version: app.getVersion(), repo: repoPath(), repoStatus: await repoStatus(), packaged: PACKAGED, data: DATA, platform: process.platform, mode: mode(), settings: getSettings(), registry: loadRegistry(), hasKeys: (await describeKeys()).keys.length > 0 }),
 	"window:chrome": (which) => {
 		if (win && process.platform === "win32") win.setTitleBarOverlay({ color: "#00000000", symbolColor: which === "dark" ? SYMBOL.dark : SYMBOL[mode()], height: 44 });
@@ -375,6 +378,13 @@ else {
 		createWindow();
 		updater = initUpdater({ app, send });
 		schedulePoll();
+		// Bağlantı kesilince / gelince arayüze haber verilir; gelince canlı sayılar ve satışlar hemen yenilenir
+		onConnectivity((online) => {
+			send({ type: "net", online });
+			if (!online) return;
+			liveNow().then((data) => send({ type: "live", data })).catch(() => {});
+			pollSales();
+		});
 		sales.autoImport();
 		pollSales();
 		salesTimer = setInterval(pollSales, 15000);

@@ -30,6 +30,8 @@ jobs:
         run: node scripts/folders-test.mjs
       - name: End to end (real app, temporary data folder)
         run: npm test
+      - name: Connection lost and restored
+        run: node scripts/net-test.mjs
       - name: First-run wizard with an empty game list
         run: node scripts/onboarding-test.mjs en
       - uses: actions/upload-artifact@v4

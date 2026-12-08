@@ -23,6 +23,7 @@ export default {
 	"Not found": "Bulunamadı",
 	"Roblox rate limit reached, try again shortly": "Roblox istek sınırı doldu, biraz sonra yeniden deneyin",
 	"Network error: {error}": "Ağ hatası: {error}",
+	"No internet connection": "İnternet bağlantısı yok",
 	"Game is not registered: {id}": "Oyun kayıtlı değil: {id}",
 	"Project folder not found: {dir}": "Proje klasörü bulunamadı: {dir}",
 	"This feature needs the game's project folder. Edit the game in Settings > Games and select the folder.": "Bu özellik oyunun proje klasörünü ister. Ayarlar > Oyunlar'dan oyunu düzenleyip klasörü seçin.",
