@@ -60,6 +60,7 @@ export default {
 	"Client crashes": "İstemci çökmesi",
 	"Crashes": "Çökme",
 	"This file is not a Roblox sales export (SalesV2)": "Bu dosya Roblox satış dökümü (SalesV2) değil",
+	"The dates in this file are not in the original format (was it saved again in a spreadsheet?). Import the file as downloaded from Roblox.": "Bu dosyadaki tarihler özgün biçimde değil (tablo programında yeniden mi kaydedildi?). Dosyayı Roblox'tan indirildiği hâliyle içe alın.",
 	"No API key with analytics access (universe.analytics: read)": "Analitik için yetkili anahtar yok (universe.analytics: read)",
 	"Shared repository folder (the root that holds the game folders)": "Ortak depo klasörü (oyun klasörlerinin durduğu kök)",
 	"The API key value looks incomplete": "Anahtar değeri eksik görünüyor",

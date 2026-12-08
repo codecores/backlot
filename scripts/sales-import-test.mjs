@@ -31,6 +31,22 @@ ok("toplam gelir ve satış sayısı", !s.empty && s.totals.revenue === 118 && s
 ok("alıcı sayısı ve tekrar alım", s.totals.buyers === 2);
 ok("ürün tablosu (virgüllü ad dahil)", s.byAsset.some((a) => a.name === "Speed Boost, 10 min" && a.units === 2) && s.byAsset.some((a) => a.name === "Double Coins" && a.units === 1));
 ok("tür kırılımı", s.byType.length === 2);
+// Döküm kapsadığı aralıkta tek doğru kaynaktır: aynı aralıktaki canlı kayıt sayılmaz, sonrasındaki sayılır
+saveRegistry({ games: [{ id: "demo", name: "Demo Game", universeId: 4242, salesFeed: "Feed", places: [{ key: "main", placeId: 5001, name: "Main", project: "default.project.json", root: true }] }] });
+const liveRow = (id, time, type = "Developer Product") => JSON.stringify({ id: "live:" + id, buyer: "9002", time, location: "Game", locationId: "5001", universeId: 4242, universe: "Demo Game", assetId: "999", asset: "Speed Boost, 10 min", type, status: "Canlı", revenue: 7, price: 9, paid: 9, live: true });
+fs.writeFileSync(path.join(process.env.BACKLOT_DATA, "sales", "live-demo.ndjson"), [liveRow("a", day(1, 2)), liveRow("ad", day(1, 2), "Reklam ödülü"), liveRow("b", day(0, 0))].join("\n") + "\n");
+const s2 = summary({ days: 30 });
+ok("döküm aralığındaki canlı kayıt sayılmadı, sonraki sayıldı", s2.totals.units === 4 && s2.totals.revenue === 125 && s2.adRewards === 1);
+// Düzeltilmiş döküm yeniden içe alınır: aynı satışın yeni değeri geçerli olur
+const fixed = path.join(base, "fixed", "SalesV2_fix.csv");
+fs.mkdirSync(path.dirname(fixed));
+fs.writeFileSync(fixed, csv.replace(',"Speed Boost, 10 min",Developer Product,Completed,7,9', ',"Speed Boost, 10 min",Developer Product,Completed,11,15'));
+const r2 = importFile(fixed);
+ok("düzeltilmiş döküm öncekinin yerine geçti", r2.fresh === 0 && summary({ days: 30 }).totals.revenue === 129);
+// Noktalı virgülle ayrılmış kopya da okunur
+const semi = path.join(base, "SalesV2_semi.csv");
+fs.writeFileSync(semi, rows.map((r) => r.map((c) => (/[";]/.test(c) ? '"' + c + '"' : c)).join(";")).join("\r\n") + "\r\n");
+ok("noktalı virgüllü dosya okundu", importFile(semi).rows === 3);
 let threw = false;
 const bad = path.join(base, "other.csv");
 fs.writeFileSync(bad, "a,b,c\n1,2,3\n");

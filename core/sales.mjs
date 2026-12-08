@@ -1,6 +1,7 @@
 // Satışlar: Creator Hub'dan indirilen "SalesV2_*.csv" dosyaları (Roblox satış geçmişini API ile vermiyor).
 // Dosyalar data/sales/ altına kopyalanır (alıcı kimliği içerir: yalnız yerelde durur, git dışı). Aynı satış iki dosyada
-// varsa kimliğine göre tek sayılır.
+// varsa kimliğine göre tek sayılır (son içe alınan geçerli). Döküm kapsadığı aralıkta tek doğru kaynaktır: o aralıktaki
+// canlı kayıtlar ve analitik günlük toplamı sayılmaz.
 import fs from "node:fs";
 import path from "node:path";
 import { repoPath, dataPath } from "./paths.mjs";
@@ -160,6 +161,9 @@ function parseCsv(text) {
 	const rows = [];
 	let row = [], field = "", quoted = false;
 	const src = text.replace(/^\uFEFF/, "");
+	// Excel'de yeniden kaydedilen dosya noktalı virgülle ayrılabilir
+	const first = src.slice(0, src.search(/[\r\n]|$/));
+	const sep = !first.includes(",") && first.includes(";") ? ";" : ",";
 	for (let i = 0; i < src.length; i++) {
 		const c = src[i];
 		if (quoted) {
@@ -167,7 +171,7 @@ function parseCsv(text) {
 			else if (c === '"') quoted = false;
 			else field += c;
 		} else if (c === '"') quoted = true;
-		else if (c === ",") { row.push(field); field = ""; }
+		else if (c === sep) { row.push(field); field = ""; }
 		else if (c === "\n" || c === "\r") {
 			if (c === "\r" && src[i + 1] === "\n") i++;
 			row.push(field); field = "";
@@ -184,9 +188,20 @@ export function importFile(file) {
 	const rows = parseCsv(text);
 	const header = rows[0] || [];
 	if (!header.includes("Asset Id") || !header.includes("Revenue")) throw new Error(t("This file is not a Roblox sales export (SalesV2)"));
+	const timeAt = header.indexOf("Date and Time"), idAt = header.indexOf("Id");
+	const body = rows.slice(1).filter((r) => r[idAt]);
+	if (body.some((r) => !/^\d{4}-\d{2}-\d{2}T/.test(r[timeAt] || ""))) throw new Error(t("The dates in this file are not in the original format (was it saved again in a spreadsheet?). Import the file as downloaded from Roblox."));
+	// Döküm, kapsadığı aralıkta tek doğru kaynaktır: içe alınınca ne değiştiği bildirilir
+	const before = loadAll();
+	const known = new Set(before.sales.map((s) => s.id));
+	const liveBefore = liveKept(before.ranges).length;
 	const target = path.join(DIR(), path.basename(file));
 	if (path.resolve(file) !== path.resolve(target)) fs.copyFileSync(file, target);
-	return { file: path.basename(file), rows: rows.length - 1 };
+	// Son içe alınan dosya aynı satışın eski kopyasının önüne geçer (kopya, kaynağın tarihini koruyabiliyor)
+	const now = new Date();
+	fs.utimesSync(target, now, now);
+	const after = loadAll();
+	return { file: path.basename(file), rows: body.length, fresh: body.filter((r) => !known.has(r[idAt])).length, replaced: liveBefore - liveKept(after.ranges).length };
 }
 
 // Depo kökündeki SalesV2_*.csv dosyalarını kendiliğinden içe alır
@@ -196,7 +211,11 @@ export function autoImport() {
 	if (!root) return imported;
 	try {
 		for (const f of fs.readdirSync(root)) {
-			if (/^SalesV2_.*\.csv$/i.test(f) && !fs.existsSync(path.join(DIR(), f))) imported.push(importFile(path.join(root, f)));
+			if (!/^SalesV2_.*\.csv$/i.test(f) || fs.existsSync(path.join(DIR(), f))) continue;
+			// Bozuk bir dosya gelir sayfasını düşürmesin
+			try {
+				imported.push(importFile(path.join(root, f)));
+			} catch {}
 		}
 	} catch {}
 	return imported;
@@ -205,24 +224,46 @@ export function autoImport() {
 function loadAll() {
 	const seen = new Map();
 	const files = [];
+	const ranges = {}; // universeId -> [[ilk satış, son satış] (ms), ...]: dökümün o oyun için kapsadığı aralıklar
 	let list = [];
 	try {
-		list = fs.readdirSync(DIR()).filter((x) => x.toLowerCase().endsWith(".csv"));
+		// Eskiden yeniye: aynı satış iki dosyadaysa son içe alınan geçerli olur
+		list = fs.readdirSync(DIR()).filter((x) => x.toLowerCase().endsWith(".csv")).map((x) => ({ x, at: fs.statSync(path.join(DIR(), x)).mtimeMs })).sort((a, b) => a.at - b.at || a.x.localeCompare(b.x)).map((e) => e.x);
 	} catch {}
 	for (const f of list) {
 		const rows = parseCsv(fs.readFileSync(path.join(DIR(), f), "utf8"));
 		const h = rows[0];
 		const col = (name) => h.indexOf(name);
 		const ix = { id: col("Id"), buyer: col("Buyer User Id"), time: col("Date and Time"), location: col("Location"), locationId: col("Location Id"), universeId: col("Universe Id"), universe: col("Universe"), assetId: col("Asset Id"), asset: col("Asset Name"), type: col("Asset Type"), status: col("Status"), revenue: col("Revenue"), price: col("Price") };
-		let n = 0;
+		let n = 0, min = Infinity, max = -Infinity;
+		const universes = new Set();
 		for (const r of rows.slice(1)) {
 			if (!r[ix.id]) continue;
 			n++;
+			const at = new Date(r[ix.time]).getTime();
+			if (at < min) min = at;
+			if (at > max) max = at;
+			universes.add(Number(r[ix.universeId]) || null);
 			seen.set(r[ix.id], { id: r[ix.id], buyer: r[ix.buyer], time: r[ix.time], location: r[ix.location], locationId: r[ix.locationId], universeId: Number(r[ix.universeId]) || null, universe: r[ix.universe], assetId: r[ix.assetId], asset: r[ix.asset], type: r[ix.type], status: r[ix.status], revenue: Number(r[ix.revenue]) || 0, price: Number(r[ix.price]) || 0 });
 		}
 		files.push({ file: f, rows: n });
+		if (n && Number.isFinite(min)) for (const u of universes) (ranges[u] ||= []).push([min, max]);
 	}
-	return { sales: [...seen.values()].sort((a, b) => (a.time < b.time ? -1 : 1)), files };
+	return { sales: [...seen.values()].sort((a, b) => (a.time < b.time ? -1 : 1)), files, ranges };
+}
+
+const inRanges = (ranges, universeId, at) => (ranges[universeId] || []).some(([a, b]) => at >= a && at <= b);
+
+// Dökümün kapsadığı aralıkta canlı kayıt sayılmaz (döküm Roblox'un kesin kaydıdır; canlı akış kaçırabilir, ürün
+// kimliği dökümdekinden farklı olduğu için aynı satış iki kez de sayılabiliyordu). Reklam ödülü dökümde yoktur: kalır.
+function liveKept(ranges) {
+	return loadRegistry().games.filter((g) => g.salesFeed).flatMap((g) => liveRows(g)).filter((r) => r.type === "Reklam ödülü" || !inRanges(ranges, r.universeId, new Date(r.time).getTime()));
+}
+
+// Bir gün döküm tarafından baştan sona kapsanıyor mu (o oyun için)
+function dayCovered(ranges, universeId, day) {
+	const start = new Date(day).getTime();
+	return (ranges[universeId] || []).some(([a, b]) => a <= start && b >= start + 864e5);
 }
 
 // universeId verilmezse bütün stüdyo. days: son N gün (verinin son gününden geriye)
@@ -230,11 +271,9 @@ export function summary({ universeId = null, days = 30 } = {}) {
 	autoImport();
 	const loaded = loadAll();
 	const files = loaded.files;
-	// Canlı akış + döküm: aynı satış ikisinde de varsa (alıcı + ürün, 3 dk içinde) canlı olan sayılır
-	const live = loadRegistry().games.filter((g) => g.salesFeed).flatMap((g) => liveRows(g));
-	const seen = new Set();
-	for (const r of live) { const m = Math.floor(new Date(r.time).getTime() / 180000); for (const d of [-1, 0, 1]) seen.add(r.buyer + "|" + r.assetId + "|" + (m + d)); }
-	const sales = [...loaded.sales.filter((s) => !seen.has(s.buyer + "|" + s.assetId + "|" + Math.floor(new Date(s.time).getTime() / 180000))), ...live].sort((a, b) => (a.time < b.time ? -1 : 1));
+	// Döküm + canlı akış: dökümün kapsadığı aralıkta döküm, dışında (dökümden sonraki günler) canlı akış sayılır
+	const live = liveKept(loaded.ranges);
+	const sales = [...loaded.sales, ...live].sort((a, b) => (a.time < b.time ? -1 : 1));
 	const rate = getSettings().devexRate;
 	const all = universeId ? sales.filter((s) => s.universeId === Number(universeId)) : sales;
 	if (!all.length) return { empty: true, files, rate };
@@ -276,6 +315,16 @@ export function summary({ universeId = null, days = 30 } = {}) {
 			return m;
 		})(),
 		liveCount: live.length,
+		// gün -> dökümün baştan sona kapsadığı oyunlar (o günlerde analitik yerine döküm sayılır)
+		exportDays: (() => {
+			const m = {};
+			for (let x = new Date(from).getTime(); x <= new Date(lastDay).getTime(); x += 864e5) {
+				const d = new Date(x).toISOString().slice(0, 10);
+				const ids = Object.keys(loaded.ranges).filter((id) => dayCovered(loaded.ranges, id, d));
+				if (ids.length) m[d] = ids;
+			}
+			return m;
+		})(),
 		adRewards,
 		files,
 		rate,
@@ -368,7 +417,7 @@ export async function summaryWithApi({ universeId = null, days = 30 } = {}) {
 	for (const k of ["source", "platform", "country"]) api[k].sort((a, b) => b.revenue - a.revenue);
 	if (detail.empty && !api.used) return { ...detail, api };
 	const base = detail.empty
-		? { empty: false, noDetail: true, liveCount: 0, adRewards: 0, files: detail.files, rate: detail.rate, dayUniverse: {}, coverage: null, range: { from, to: today, days }, totals: { revenue: 0, gross: 0, units: 0, buyers: 0, arppu: 0, repeatBuyers: 0, topBuyerShare: 0, pending: 0 }, byDay: [], byAsset: [], byType: [], byPlace: [], byUniverse: [], byHour: [], recent: [] }
+		? { empty: false, noDetail: true, liveCount: 0, adRewards: 0, files: detail.files, rate: detail.rate, dayUniverse: {}, exportDays: {}, coverage: null, range: { from, to: today, days }, totals: { revenue: 0, gross: 0, units: 0, buyers: 0, arppu: 0, repeatBuyers: 0, topBuyerShare: 0, pending: 0 }, byDay: [], byAsset: [], byType: [], byPlace: [], byUniverse: [], byHour: [], recent: [] }
 		: detail;
 	// Gün gün birleştir
 	const detailUnits = new Map(base.byDay.map((d) => [d.key, d.units]));
@@ -376,23 +425,27 @@ export async function summaryWithApi({ universeId = null, days = 30 } = {}) {
 	const perUniverse = {};
 	for (let t = new Date(from).getTime(); t <= new Date(today).getTime(); t += 864e5) {
 		const d = new Date(t).toISOString().slice(0, 10);
-		let revenue = 0, fromApi = 0, fromDetail = 0;
-		const ids = new Set([...Object.keys(perGame), ...Object.keys(base.dayUniverse[d] || {})]);
+		let revenue = 0, fromApi = 0, fromDetail = 0, fromExport = 0;
+		const exported = new Set(base.exportDays[d] || []);
+		const ids = new Set([...Object.keys(perGame), ...Object.keys(base.dayUniverse[d] || {}), ...exported]);
 		for (const id of ids) {
 			const a = perGame[id]?.[d], b = base.dayUniverse[d]?.[id];
-			const v = a ?? b ?? 0;
-			if (a != null) fromApi++;
+			// İçe alınan döküm o günü baştan sona kapsıyorsa döküm sayılır (analitik kaymış olabilir)
+			const v = exported.has(id) ? (b ?? 0) : (a ?? b ?? 0);
+			if (exported.has(id)) fromExport++;
+			else if (a != null) fromApi++;
 			else if (b != null) fromDetail++;
 			revenue += v;
 			perUniverse[id] = (perUniverse[id] || 0) + v;
 		}
-		byDay.push({ key: d, revenue, units: detailUnits.get(d) ?? 0, source: fromApi && fromDetail ? "mixed" : fromApi ? "api" : fromDetail ? "detail" : "none" });
+		byDay.push({ key: d, revenue, units: detailUnits.get(d) ?? 0, source: [fromApi, fromDetail, fromExport].filter(Boolean).length > 1 ? "mixed" : fromApi ? "api" : fromExport ? "export" : fromDetail ? "detail" : "none" });
 	}
 	const revenue = byDay.reduce((a, d) => a + d.revenue, 0);
 	const names = Object.fromEntries(loadRegistry().games.map((g) => [String(g.universeId), g.name]));
 	return {
 		...base,
 		dayUniverse: undefined,
+		exportDays: undefined,
 		api,
 		byDay,
 		// Kayıtlı satışların toplamı ayrıca kalır: ürün tablosu ve satış sayısı ondan gelir

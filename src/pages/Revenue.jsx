@@ -36,11 +36,19 @@ export default function Revenue() {
 		}
 		return id && id !== "Null" ? t("place {id}", { id }) : t("outside the game (website)");
 	};
+	const [importError, setImportError] = useState(null);
 	const importFiles = async () => {
-		const r = await call("sales:import");
-		if (r.length) {
-			setImported(r);
-			sales.reload();
+		setImportError(null);
+		try {
+			const r = await call("sales:import");
+			if (r.length) {
+				setImported(r);
+				sales.reload();
+				live.reload();
+			}
+		} catch (e) {
+			setImported(null);
+			setImportError(e);
 		}
 	};
 
@@ -59,7 +67,8 @@ export default function Revenue() {
 				<Button icon={FileUp} onClick={importFiles}>{t("Import sales export")}</Button>
 			</div>
 			<LiveCard live={live} flash={flash} placeName={placeName} />
-			{imported && <Notice tone="good" title={t("Imported")}>{imported.map((f) => tn(f.rows, "{file} ({n} sale)", "{file} ({n} sales)", { file: f.file })).join(" · ")}</Notice>}
+			{imported && <Notice tone="good" title={t("Imported")}>{imported.map((f) => [tn(f.rows, "{file} ({n} sale)", "{file} ({n} sales)", { file: f.file }), t("{n} new", { n: int(f.fresh) }), f.replaced > 0 ? t("{n} live records replaced by the export", { n: int(f.replaced) }) : ""].filter(Boolean).join(", ")).join(" · ")}<div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{t("The export is the source of truth for the period it covers: live records and analytics totals inside it are not counted.")}</div></Notice>}
+			{importError && <Notice tone="bad" title={t("Could not import")}>{importError.message}</Notice>}
 			<Async state={sales} rows={5}>
 				{(s) =>
 					s.empty ? (
@@ -87,7 +96,7 @@ export default function Revenue() {
 								</div>
 							)}
 							<Card title={t("Daily earnings")} hint={s.range.from + " – " + s.range.to}>
-								<BarChart bars={s.byDay.map((d) => ({ key: d.key, v: toUsd(d.revenue), robux: d.revenue, label: dayLabel(d.key), tip: [dayLabel(d.key), d.units ? tn(d.units, "{n} sale", "{n} sales") : "", d.source === "api" ? t("Roblox analytics") : d.source === "detail" ? t("recorded sales") : ""].filter(Boolean).join(" · ") }))} format={(v) => (v === 0 ? "$0" : "$" + (Number.isInteger(v) ? v : v.toLocaleString(locale(), { minimumFractionDigits: v < 10 ? 2 : 1, maximumFractionDigits: v < 10 ? 2 : 1, useGrouping: false })))} tipFormat={(v, bar) => money(bar.robux)} height={220} />
+								<BarChart bars={s.byDay.map((d) => ({ key: d.key, v: toUsd(d.revenue), robux: d.revenue, label: dayLabel(d.key), tip: [dayLabel(d.key), d.units ? tn(d.units, "{n} sale", "{n} sales") : "", d.source === "api" ? t("Roblox analytics") : d.source === "export" ? t("sales export") : d.source === "detail" ? t("recorded sales") : ""].filter(Boolean).join(" · ") }))} format={(v) => (v === 0 ? "$0" : "$" + (Number.isInteger(v) ? v : v.toLocaleString(locale(), { minimumFractionDigits: v < 10 ? 2 : 1, maximumFractionDigits: v < 10 ? 2 : 1, useGrouping: false })))} tipFormat={(v, bar) => money(bar.robux)} height={220} />
 							</Card>
 							{s.api.used && (
 								<div className="grid cols-3">
