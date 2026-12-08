@@ -14,6 +14,8 @@ case "$(uname -m)" in
 	x86_64) arch="x64" ;;
 	*) echo "Unsupported CPU: $(uname -m)" >&2; exit 1 ;;
 esac
+# A terminal running under Rosetta reports x86_64 on Apple silicon: install the native build anyway
+if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then arch="arm64"; fi
 
 echo "Looking up the latest Backlot release..."
 # Newest release that already has a macOS download (a release that is still being built has none yet)

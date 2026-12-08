@@ -70,7 +70,9 @@ export function initUpdater({ app, send }) {
 			const release = await r.json();
 			const version = String(release.tag_name || "").replace(/^v/, "");
 			if (!newer(version, state.current)) return set({ status: "none", version: null, checkedAt: new Date().toISOString() });
-			const asset = canSelfUpdate ? (release.assets || []).find((a) => a.name.endsWith("-mac-" + (process.arch === "arm64" ? "arm64" : "x64") + ".dmg")) : null;
+			// Apple silicon'da Rosetta ile çalışan Intel kurulumu arm64 sürümüne geçer: Intel süreçten başlatılan git
+			// (xcrun) Komut Satırı Araçları'nın arm64 kitaplığını yükleyemiyor, yayın ekranı açılmıyordu
+			const asset = canSelfUpdate ? (release.assets || []).find((a) => a.name.endsWith("-mac-" + (process.arch === "arm64" || app.runningUnderARM64Translation ? "arm64" : "x64") + ".dmg")) : null;
 			if (!asset) return set({ status: "available", version, url: release.html_url, checkedAt: new Date().toISOString() });
 			// macOS: disk görüntüsünü indir (ilerleme ile), boyutu sürümdeki kayıtla karşılaştır
 			set({ status: "downloading", version, percent: 0, url: release.html_url, checkedAt: new Date().toISOString() });
