@@ -23,6 +23,8 @@ export default {
 	"Net revenue": "Net gelir",
 	"Daily average": "Günlük ortalama",
 	"Estimated monthly revenue": "Tahmini aylık gelir",
+	"Monthly at the last day's pace": "Son günün hızıyla aylık",
+	"{day} earned {amount} × 30": "{day} kazancı {amount} × 30",
 	"average of the last {n} full days ({amount} a day) × 30": "son {n} tam günün ortalaması (günde {amount}) × 30",
 	"days with data": "veri gelen günler",
 	"Best day": "En iyi gün",

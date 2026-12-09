@@ -97,10 +97,9 @@ export default function Revenue() {
 								</div>
 							)}
 							{s.forecast && (
-								<div className="card stat">
-									<div className="stat-label">{t("Estimated monthly revenue")}</div>
-									<div className="stat-value">{usdOf(s.forecast.monthly)}</div>
-									<div className="stat-foot">{robux(s.forecast.monthly)} · {tx("average of the last {n} full days ({amount} a day) × 30", { n: s.forecast.days, amount: usdOf(s.forecast.perDay) })}</div>
+								<div className="grid cols-2">
+									<Tile label={t("Estimated monthly revenue")} value={usdOf(s.forecast.monthly)} foot={<>{robux(s.forecast.monthly)} · {tx("average of the last {n} full days ({amount} a day) × 30", { n: s.forecast.days, amount: usdOf(s.forecast.perDay) })}</>} />
+									<Tile label={t("Monthly at the last day's pace")} value={usdOf(s.forecast.lastDay.monthly)} foot={<>{robux(s.forecast.lastDay.monthly)} · {tx("{day} earned {amount} × 30", { day: dayLabel(s.forecast.lastDay.day), amount: usdOf(s.forecast.lastDay.perDay) })}</>} />
 								</div>
 							)}
 							<Card title={t("Daily earnings")} hint={s.range.from + " – " + s.range.to}>

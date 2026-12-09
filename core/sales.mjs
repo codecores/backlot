@@ -451,7 +451,9 @@ function monthlyForecast(byDay, today) {
 	const full = byDay.filter((d) => d.key < today && d.source !== "none").slice(-7);
 	if (full.length < 3) return null; // çok az veriyle tahmin yanıltır
 	const perDay = full.reduce((a, d) => a + d.revenue, 0) / full.length;
-	return { monthly: Math.round(perDay * 30), perDay, days: full.length, from: full[0].key, to: full.at(-1).key };
+	// Yanında yalnız son biten güne göre tahmin: oyun hızlı büyürken (ya da düşerken) 7 günlük ortalama geride kalır
+	const last = full.at(-1);
+	return { monthly: Math.round(perDay * 30), perDay, days: full.length, from: full[0].key, to: last.key, lastDay: { monthly: Math.round(last.revenue * 30), perDay: last.revenue, day: last.key } };
 }
 
 const addInto = (list, rows) => {
