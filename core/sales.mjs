@@ -379,6 +379,13 @@ async function apiRevenue(game, from, to) {
 	return { days, source, platform, country, payingDays: Math.round((paying[0]?.points || []).reduce((a, p) => a + p.v, 0)) };
 }
 
+function monthlyForecast(byDay, today) {
+	const full = byDay.filter((d) => d.key < today && d.source !== "none").slice(-7);
+	if (full.length < 3) return null; // çok az veriyle tahmin yanıltır
+	const perDay = full.reduce((a, d) => a + d.revenue, 0) / full.length;
+	return { monthly: Math.round(perDay * 30), perDay, days: full.length, from: full[0].key, to: full.at(-1).key };
+}
+
 const addInto = (list, rows) => {
 	for (const r of rows) {
 		const hit = list.find((x) => x.key === r.key);
@@ -441,6 +448,9 @@ export async function summaryWithApi({ universeId = null, days = 30 } = {}) {
 		byDay.push({ key: d, revenue, units: detailUnits.get(d) ?? 0, source: [fromApi, fromDetail, fromExport].filter(Boolean).length > 1 ? "mixed" : fromApi ? "api" : fromExport ? "export" : fromDetail ? "detail" : "none" });
 	}
 	const revenue = byDay.reduce((a, d) => a + d.revenue, 0);
+	// Tahmini aylık gelir: bitmiş son 7 günün (bugün hariç; hafta içi / sonu farkı dengelensin) ortalaması × 30.
+	// 7 günlük görünümde 7 tam gün olmaz: tahmin 8 günlük özetten alınır, seçilen aralıkla değişmesin.
+	const forecast = days < 8 ? (await summaryWithApi({ universeId, days: 8 })).forecast ?? null : monthlyForecast(byDay, today);
 	const names = Object.fromEntries(loadRegistry().games.map((g) => [String(g.universeId), g.name]));
 	return {
 		...base,
@@ -450,6 +460,7 @@ export async function summaryWithApi({ universeId = null, days = 30 } = {}) {
 		byDay,
 		// Kayıtlı satışların toplamı ayrıca kalır: ürün tablosu ve satış sayısı ondan gelir
 		detailRevenue: base.totals.revenue,
+		forecast,
 		totals: { ...base.totals, revenue, usd: revenue * base.rate },
 		byUniverse: universeId ? [] : Object.entries(perUniverse).map(([id, v]) => ({ key: id, name: names[id] || base.byUniverse.find((u) => u.key === id)?.name || id, revenue: v })).filter((u) => u.revenue > 0).sort((a, b) => b.revenue - a.revenue),
 	};

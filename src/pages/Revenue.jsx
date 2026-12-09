@@ -95,6 +95,13 @@ export default function Revenue() {
 									<Tile label={t("Revenue per buyer")} value={usdOf(s.totals.arppu)} foot={tx("{amount} · top buyer's share {share}", { amount: robux(s.totals.arppu), share: pct(s.totals.topBuyerShare, 0) })} />
 								</div>
 							)}
+							{s.forecast && (
+								<div className="card stat">
+									<div className="stat-label">{t("Estimated monthly revenue")}</div>
+									<div className="stat-value">{usdOf(s.forecast.monthly)}</div>
+									<div className="stat-foot">{robux(s.forecast.monthly)} · {tx("average of the last {n} full days ({amount} a day) × 30", { n: s.forecast.days, amount: usdOf(s.forecast.perDay) })}</div>
+								</div>
+							)}
 							<Card title={t("Daily earnings")} hint={s.range.from + " – " + s.range.to}>
 								<BarChart bars={s.byDay.map((d) => ({ key: d.key, v: toUsd(d.revenue), robux: d.revenue, label: dayLabel(d.key), tip: [dayLabel(d.key), d.units ? tn(d.units, "{n} sale", "{n} sales") : "", d.source === "api" ? t("Roblox analytics") : d.source === "export" ? t("sales export") : d.source === "detail" ? t("recorded sales") : ""].filter(Boolean).join(" · ") }))} format={(v) => (v === 0 ? "$0" : "$" + (Number.isInteger(v) ? v : v.toLocaleString(locale(), { minimumFractionDigits: v < 10 ? 2 : 1, maximumFractionDigits: v < 10 ? 2 : 1, useGrouping: false })))} tipFormat={(v, bar) => money(bar.robux)} height={220} />
 							</Card>

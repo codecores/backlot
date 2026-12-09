@@ -20,6 +20,8 @@ export default {
 	"Roblox analytics publishes revenue about 2 days behind; a new game's first figures appear then.": "Roblox analitiği geliri yaklaşık 2 gün geriden yayınlar; yeni oyunda ilk rakamlar o zaman görünür.",
 	"Net revenue": "Net gelir",
 	"Daily average": "Günlük ortalama",
+	"Estimated monthly revenue": "Tahmini aylık gelir",
+	"average of the last {n} full days ({amount} a day) × 30": "son {n} tam günün ortalaması (günde {amount}) × 30",
 	"days with data": "veri gelen günler",
 	"Best day": "En iyi gün",
 	"Paying players": "Ödeyen oyuncu",
