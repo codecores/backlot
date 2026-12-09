@@ -47,6 +47,24 @@ ok("düzeltilmiş döküm öncekinin yerine geçti", r2.fresh === 0 && summary({
 const semi = path.join(base, "SalesV2_semi.csv");
 fs.writeFileSync(semi, rows.map((r) => r.map((c) => (/[";]/.test(c) ? '"' + c + '"' : c)).join(";")).join("\r\n") + "\r\n");
 ok("noktalı virgüllü dosya okundu", importFile(semi).rows === 3);
+// Yeni döküm biçimi (transaction_id, issued_time, amount_robux...): aynı satışlar başka kimlik ve birkaç saniye kayık
+// saatle gelir; eski dökümün yerine geçer, çift sayılmaz. Oyun, tür ve fiyat ada göre tamamlanır.
+const shift = (iso, ms) => new Date(new Date(iso).getTime() + ms).toISOString().replace("Z", "0000Z");
+const neu = [
+	["transaction_id", "issued_time", "amount_robux", "virtual_type", "status", "counterparty_type", "counterparty_id", "counterparty_name", "product_name", "experience_name"],
+	["vt_4", shift(day(0, 1), 0), "25", "ItemSale", "Pending", "User", "9003", "c", "Brand New Thing", "Demo Game"],
+	["vt_0", shift(day(1, 3), 0), "0", "ItemSale", "Cleared", "User", "9004", "d", "Free Hat", "Demo Game"],
+	["vt_1", shift(day(1, 1), -3200), "104", "ItemSale", "Cleared", "User", "9001", "a", "Double Coins", "Demo Game"],
+	["vt_2", shift(day(1, 2), -2900), "7", "ItemSale", "Cleared", "User", "9002", "b", "Speed Boost, 10 min", "Demo Game"],
+	["vt_3", shift(day(2, 3), -3100), "7", "ItemSale", "Cleared", "User", "9001", "a", "Speed Boost, 10 min", "Demo Game"],
+];
+const exp = path.join(base, "export.csv");
+fs.writeFileSync(exp, neu.map((r) => r.map((c) => (/[",]/.test(c) ? '"' + c + '"' : c)).join(",")).join("\n") + "\n");
+const r3 = importFile(exp);
+const s3 = summary({ days: 30 });
+ok("yeni biçim okundu, 0 Robux'luk satır atlandı", r3.rows === 4 && /^Sales_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv$/.test(r3.file));
+ok("yeni biçim eskinin yerine geçti, çift sayılmadı", r3.fresh === 1 && s3.totals.units === 4 && s3.totals.revenue === 143);
+ok("oyun, tür ve fiyat ada göre tamamlandı", s3.byUniverse.length === 1 && s3.byUniverse[0].key === "4242" && s3.byAsset.find((a) => a.name === "Double Coins")?.type === "Game Pass" && s3.byAsset.find((a) => a.name === "Double Coins")?.price === 149 && s3.byAsset.find((a) => a.name === "Brand New Thing")?.type === "Unknown");
 let threw = false;
 const bad = path.join(base, "other.csv");
 fs.writeFileSync(bad, "a,b,c\n1,2,3\n");

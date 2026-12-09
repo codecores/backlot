@@ -156,7 +156,7 @@ const api = {
 	"sales:summary": (options) => sales.summaryWithApi(options || {}),
 	"sales:live": () => sales.liveStatus(),
 	"sales:import": async () => {
-		const r = await dialog.showOpenDialog(win, { title: t("Roblox sales export (SalesV2 CSV)"), filters: [{ name: "CSV", extensions: ["csv"] }], properties: ["openFile", "multiSelections"] });
+		const r = await dialog.showOpenDialog(win, { title: t("Roblox sales export (CSV)"), filters: [{ name: "CSV", extensions: ["csv"] }], properties: ["openFile", "multiSelections"] });
 		if (r.canceled) return [];
 		return r.filePaths.map((f) => sales.importFile(f));
 	},

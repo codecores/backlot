@@ -183,25 +183,63 @@ function parseCsv(text) {
 	return rows;
 }
 
+// Roblox'un iki döküm biçimi okunur:
+//  - eski "SalesV2": Id, Buyer User Id, Date and Time, Location Id, Universe Id, Asset Id, Asset Name, Asset Type, Revenue, Price
+//  - yeni (2026-12): transaction_id, issued_time, amount_robux, virtual_type, status, counterparty_id, product_name,
+//    experience_name. Oyun kimliği, ürün türü, liste fiyatı ve place yoktur: ad üzerinden öbür kayıtlardan tamamlanır.
+// İki biçim aynı satışı farklı kimlikle ve birkaç saniye farklı saatle verir (610 satışta ölçüldü: tutar aynı, fark en çok 30 sn).
+function readExport(text) {
+	const rows = parseCsv(text);
+	const h = rows[0] || [];
+	const col = (name) => h.indexOf(name);
+	const fresh = h.includes("transaction_id") && h.includes("amount_robux") && h.includes("issued_time");
+	if (!fresh && !(h.includes("Asset Id") && h.includes("Revenue"))) throw new Error(t("This file is not a Roblox sales export"));
+	const ix = fresh
+		? { id: col("transaction_id"), buyer: col("counterparty_id"), time: col("issued_time"), universe: col("experience_name"), asset: col("product_name"), status: col("status"), revenue: col("amount_robux"), kind: col("virtual_type") }
+		: { id: col("Id"), buyer: col("Buyer User Id"), time: col("Date and Time"), location: col("Location"), locationId: col("Location Id"), universeId: col("Universe Id"), universe: col("Universe"), assetId: col("Asset Id"), asset: col("Asset Name"), type: col("Asset Type"), status: col("Status"), revenue: col("Revenue"), price: col("Price") };
+	const body = rows.slice(1).filter((r) => r[ix.id]);
+	if (body.some((r) => !/^\d{4}-\d{2}-\d{2}T/.test(r[ix.time] || ""))) throw new Error(t("The dates in this file are not in the original format (was it saved again in a spreadsheet?). Import the file as downloaded from Roblox."));
+	const sales = [];
+	for (const r of body) {
+		const revenue = Number(r[ix.revenue]) || 0;
+		if (fresh) {
+			// 0 Robux'luk satırlar (ücretsiz avatar eşyası) satış değildir
+			if (revenue <= 0) continue;
+			sales.push({ id: r[ix.id], buyer: r[ix.buyer], time: new Date(r[ix.time]).toISOString(), location: "", locationId: "unknown", universeId: null, universe: r[ix.universe], assetId: "", asset: r[ix.asset], type: null, status: r[ix.status], revenue, price: null });
+		} else sales.push({ id: r[ix.id], buyer: r[ix.buyer], time: r[ix.time], location: r[ix.location], locationId: r[ix.locationId], universeId: Number(r[ix.universeId]) || null, universe: r[ix.universe], assetId: r[ix.assetId], asset: r[ix.asset], type: r[ix.type], status: r[ix.status], revenue: Number(r[ix.revenue]) || 0, price: Number(r[ix.price]) || 0 });
+	}
+	return { fresh, sales };
+}
+
+// Aynı satış mı: aynı alıcı, aynı tutar, en çok 60 sn arayla (biçimler arası saat kayması)
+const TWIN_MS = 60000;
+function twinIndex(sales) {
+	const m = new Map();
+	for (const s of sales) {
+		const k = s.buyer + "|" + s.revenue;
+		(m.get(k) || m.set(k, []).get(k)).push(new Date(s.time).getTime());
+	}
+	return (s) => (m.get(s.buyer + "|" + s.revenue) || []).some((at) => Math.abs(at - new Date(s.time).getTime()) <= TWIN_MS);
+}
+
 export function importFile(file) {
 	const text = fs.readFileSync(file, "utf8");
-	const rows = parseCsv(text);
-	const header = rows[0] || [];
-	if (!header.includes("Asset Id") || !header.includes("Revenue")) throw new Error(t("This file is not a Roblox sales export (SalesV2)"));
-	const timeAt = header.indexOf("Date and Time"), idAt = header.indexOf("Id");
-	const body = rows.slice(1).filter((r) => r[idAt]);
-	if (body.some((r) => !/^\d{4}-\d{2}-\d{2}T/.test(r[timeAt] || ""))) throw new Error(t("The dates in this file are not in the original format (was it saved again in a spreadsheet?). Import the file as downloaded from Roblox."));
+	const parsed = readExport(text);
 	// Döküm, kapsadığı aralıkta tek doğru kaynaktır: içe alınınca ne değiştiği bildirilir
 	const before = loadAll();
 	const known = new Set(before.sales.map((s) => s.id));
+	const twin = twinIndex(before.sales);
 	const liveBefore = liveKept(before.ranges).length;
-	const target = path.join(DIR(), path.basename(file));
+	// Yeni biçim hep "export.csv" adıyla iner: üst üste yazılmasın diye kapsadığı tarihlerle adlandırılır
+	const days = parsed.sales.map((s) => s.time.slice(0, 10)).sort();
+	const name = /^export( ?\(\d+\))?\.csv$/i.test(path.basename(file)) && days.length ? "Sales_" + days[0] + "_" + days.at(-1) + ".csv" : path.basename(file);
+	const target = path.join(DIR(), name);
 	if (path.resolve(file) !== path.resolve(target)) fs.copyFileSync(file, target);
 	// Son içe alınan dosya aynı satışın eski kopyasının önüne geçer (kopya, kaynağın tarihini koruyabiliyor)
 	const now = new Date();
 	fs.utimesSync(target, now, now);
 	const after = loadAll();
-	return { file: path.basename(file), rows: body.length, fresh: body.filter((r) => !known.has(r[idAt])).length, replaced: liveBefore - liveKept(after.ranges).length };
+	return { file: name, rows: parsed.sales.length, fresh: parsed.sales.filter((s) => !known.has(s.id) && !twin(s)).length, replaced: liveBefore - liveKept(after.ranges).length };
 }
 
 // Depo kökündeki SalesV2_*.csv dosyalarını kendiliğinden içe alır
@@ -222,34 +260,64 @@ export function autoImport() {
 }
 
 function loadAll() {
-	const seen = new Map();
+	let kept = []; // içe alma sırasıyla birikir; yeni dosya kapsadığı aralıkta eskilerin yerine geçer
 	const files = [];
 	const ranges = {}; // universeId -> [[ilk satış, son satış] (ms), ...]: dökümün o oyun için kapsadığı aralıklar
 	let list = [];
 	try {
-		// Eskiden yeniye: aynı satış iki dosyadaysa son içe alınan geçerli olur
+		// Eskiden yeniye: son içe alınan dosya geçerlidir
 		list = fs.readdirSync(DIR()).filter((x) => x.toLowerCase().endsWith(".csv")).map((x) => ({ x, at: fs.statSync(path.join(DIR(), x)).mtimeMs })).sort((a, b) => a.at - b.at || a.x.localeCompare(b.x)).map((e) => e.x);
 	} catch {}
+	const parsed = [];
 	for (const f of list) {
-		const rows = parseCsv(fs.readFileSync(path.join(DIR(), f), "utf8"));
-		const h = rows[0];
-		const col = (name) => h.indexOf(name);
-		const ix = { id: col("Id"), buyer: col("Buyer User Id"), time: col("Date and Time"), location: col("Location"), locationId: col("Location Id"), universeId: col("Universe Id"), universe: col("Universe"), assetId: col("Asset Id"), asset: col("Asset Name"), type: col("Asset Type"), status: col("Status"), revenue: col("Revenue"), price: col("Price") };
-		let n = 0, min = Infinity, max = -Infinity;
-		const universes = new Set();
-		for (const r of rows.slice(1)) {
-			if (!r[ix.id]) continue;
-			n++;
-			const at = new Date(r[ix.time]).getTime();
-			if (at < min) min = at;
-			if (at > max) max = at;
-			universes.add(Number(r[ix.universeId]) || null);
-			seen.set(r[ix.id], { id: r[ix.id], buyer: r[ix.buyer], time: r[ix.time], location: r[ix.location], locationId: r[ix.locationId], universeId: Number(r[ix.universeId]) || null, universe: r[ix.universe], assetId: r[ix.assetId], asset: r[ix.asset], type: r[ix.type], status: r[ix.status], revenue: Number(r[ix.revenue]) || 0, price: Number(r[ix.price]) || 0 });
-		}
-		files.push({ file: f, rows: n });
-		if (n && Number.isFinite(min)) for (const u of universes) (ranges[u] ||= []).push([min, max]);
+		try {
+			parsed.push({ f, ...readExport(fs.readFileSync(path.join(DIR(), f), "utf8")) });
+		} catch {}
 	}
-	return { sales: [...seen.values()].sort((a, b) => (a.time < b.time ? -1 : 1)), files, ranges };
+	// Yeni biçimde olmayan alanlar ada göre tamamlanır: oyun kimliği (kayıtlı oyunlar + eski dökümler), ürün türü ve
+	// liste fiyatı (eski dökümler + canlı akış). Bulunamazsa tür "Unknown", fiyat kazançtan geri hesaplanır (yaklaşık).
+	const games = loadRegistry().games;
+	const norm = (s) => String(s || "").trim().toLowerCase();
+	const universeOf = new Map(games.map((g) => [norm(g.name), Number(g.universeId)]));
+	const typeOf = new Map(), priceOf = new Map();
+	const learn = (s) => {
+		if (!s.type || s.type === "Reklam ödülü") return;
+		typeOf.set(s.universeId + "|" + s.asset, s.type);
+		if (s.price > 0) priceOf.set(s.universeId + "|" + s.asset, s.price);
+	};
+	for (const g of games.filter((x) => x.salesFeed)) liveRows(g).forEach(learn);
+	for (const p of parsed) if (!p.fresh) for (const s of p.sales) {
+		if (s.universeId && !universeOf.has(norm(s.universe))) universeOf.set(norm(s.universe), s.universeId);
+		learn(s);
+	}
+	for (const p of parsed) {
+		if (p.fresh) for (const s of p.sales) {
+			s.universeId = universeOf.get(norm(s.universe)) ?? null;
+			s.type = typeOf.get(s.universeId + "|" + s.asset) || "Unknown";
+			s.price = priceOf.get(s.universeId + "|" + s.asset) || Math.round(s.revenue / 0.7);
+		}
+		if (!p.sales.length) {
+			files.push({ file: p.f, rows: 0 });
+			continue;
+		}
+		const times = p.sales.map((s) => new Date(s.time).getTime());
+		const min = Math.min(...times), max = Math.max(...times);
+		const universes = new Set(p.sales.map((s) => s.universeId));
+		// Bu dosyanın kapsadığı aralıktaki eski kayıtlar çıkar; sınırın hemen dışındakiler ancak aynı satışsa
+		const ids = new Set(p.sales.map((s) => s.id));
+		const twin = twinIndex(p.sales);
+		kept = kept.filter((s) => {
+			if (ids.has(s.id)) return false;
+			if (!universes.has(s.universeId)) return true;
+			const at = new Date(s.time).getTime();
+			if (at >= min && at <= max) return false;
+			return !(at >= min - TWIN_MS && at <= max + TWIN_MS && twin(s));
+		});
+		kept.push(...p.sales);
+		files.push({ file: p.f, rows: p.sales.length });
+		for (const u of universes) (ranges[u] ||= []).push([min, max]);
+	}
+	return { sales: kept.sort((a, b) => (a.time < b.time ? -1 : 1)), files, ranges };
 }
 
 const inRanges = (ranges, universeId, at) => (ranges[universeId] || []).some(([a, b]) => at >= a && at <= b);

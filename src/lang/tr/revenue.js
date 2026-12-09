@@ -7,6 +7,8 @@ export default {
 	"{n} days": "{n} gün",
 	"Import sales export": "Döküm içe al",
 	"Imported": "İçe alındı",
+	"place not in the export": "place dökümde yok",
+	"unknown": "bilinmiyor",
 	"{n} new": "{n} yeni",
 	"{n} live records replaced by the export": "{n} canlı kayıt dökümle değiştirildi",
 	"The export is the source of truth for the period it covers: live records and analytics totals inside it are not counted.": "Döküm, kapsadığı dönemde tek doğru kaynaktır: o dönemdeki canlı kayıtlar ve analitik toplamları sayılmaz.",

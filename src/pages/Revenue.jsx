@@ -34,6 +34,7 @@ export default function Revenue() {
 			const p = g.places.find((x) => String(x.placeId) === String(id));
 			if (p) return p.name;
 		}
+		if (id === "unknown") return t("place not in the export");
 		return id && id !== "Null" ? t("place {id}", { id }) : t("outside the game (website)");
 	};
 	const [importError, setImportError] = useState(null);
@@ -134,7 +135,7 @@ export default function Revenue() {
 											{s.byAsset.slice(0, 12).map((a) => (
 												<tr key={a.key}>
 													<td><div className="ellipsis" style={{ maxWidth: 220, fontWeight: 600 }} title={a.name}>{a.name}</div></td>
-													<td><Badge tone={a.type === "Game Pass" ? "accent" : "info"}>{a.type === "Game Pass" ? t("game pass") : t("product")}</Badge></td>
+													<td><Badge tone={a.type === "Game Pass" ? "accent" : "info"}>{a.type === "Game Pass" ? t("game pass") : a.type === "Unknown" ? t("unknown") : t("product")}</Badge></td>
 													<td className="r">{robux(a.price)}</td>
 													<td className="r">{int(a.units)}</td>
 													<td className="r"><b>{money(a.revenue)}</b></td>
@@ -146,7 +147,7 @@ export default function Revenue() {
 								</Card>
 								<div className="stack">
 									<Card title={t("Place where the sale was made")}><BarList rows={s.byPlace.map((p) => ({ label: placeName(p.key), value: p.revenue }))} format={(v) => money(v)} max={8} /></Card>
-									<Card title={t("Type")}><BarList rows={s.byType.map((x) => ({ label: x.key === "Game Pass" ? "Game pass" : x.key, value: x.revenue }))} format={(v) => money(v)} /></Card>
+									<Card title={t("Type")}><BarList rows={s.byType.map((x) => ({ label: x.key === "Game Pass" ? "Game pass" : x.key === "Unknown" ? t("unknown") : x.key, value: x.revenue }))} format={(v) => money(v)} /></Card>
 									{s.byUniverse.length > 1 && <Card title={t("Game")}><BarList rows={s.byUniverse.map((u) => ({ label: u.name, value: u.revenue }))} format={(v) => money(v)} /></Card>}
 								</div>
 							</div>
